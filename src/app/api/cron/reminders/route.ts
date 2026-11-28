@@ -2,6 +2,34 @@ import { NextResponse } from "@/hono/next-compat";
 import { getDbPool } from '@/lib/db';
 import webpush from 'web-push';
 import crypto from 'crypto';
+import { reminderPushBody } from '@/lib/pushReminders';
+
+type Pool = ReturnType<typeof getDbPool>;
+
+async function sendDueEncryptedReminders(pool: Pool): Promise<number> {
+    const { rows } = await pool.query(
+        `DELETE FROM push_reminders r
+         USING push_subscriptions s
+         WHERE r.endpoint = s.endpoint AND r.send_at <= now()
+         RETURNING r.send_at, r.payload, s.endpoint, s.p256dh, s.auth`
+    );
+    const fresh = rows.filter((r) => Date.now() - new Date(r.send_at).getTime() <= 30 * 60_000);
+    await Promise.allSettled(
+        fresh.map((r) =>
+            webpush
+                .sendNotification({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }, reminderPushBody(r.payload), {
+                    TTL: 1800,
+                    urgency: 'high',
+                })
+                .catch((err) => {
+                    if (err.statusCode === 404 || err.statusCode === 410) {
+                        pool.query(`DELETE FROM push_subscriptions WHERE endpoint = $1`, [r.endpoint]).catch(console.error);
+                    }
+                })
+        )
+    );
+    return fresh.length;
+}
 
 // Only the scheduler may trigger reminder pushes. Vercel Cron sends
 // `Authorization: Bearer $CRON_SECRET` automatically when CRON_SECRET is set;
@@ -62,6 +90,11 @@ export async function POST(req: Request) {
         );
 
         const pool = getDbPool();
+
+        // Encrypted reminders that are due (lib/pushReminders.ts). Sent as
+        // opaque ciphertext; ones more than 30 minutes late are dropped
+        // unsent (a class reminder after the class is noise).
+        const encryptedSent = await sendDueEncryptedReminders(pool);
         
         // Find users whose scheduled time falls within the last 6 minutes in IST
         const { rows } = await pool.query(
@@ -74,7 +107,7 @@ export async function POST(req: Request) {
         );
 
         if (rows.length === 0) {
-            return NextResponse.json({ success: true, message: "No reminders due at this time." });
+            return NextResponse.json({ success: true, encryptedSent, message: "No reminders due at this time." });
         }
 
         const payload = JSON.stringify({
@@ -103,7 +136,7 @@ export async function POST(req: Request) {
 
         await Promise.allSettled(sendPromises);
 
-        return NextResponse.json({ success: true, message: `Reminders sent to ${rows.length} users.` });
+        return NextResponse.json({ success: true, encryptedSent, message: `Reminders sent to ${rows.length} users.` });
     } catch (error) {
         console.error("Cron Reminder error:", error);
         return NextResponse.json({ error: "Failed to run cron" }, { status: 500 });

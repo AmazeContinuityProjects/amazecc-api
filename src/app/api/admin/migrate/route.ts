@@ -92,6 +92,17 @@ export async function POST(req: Request) {
         created_at TIMESTAMPTZ DEFAULT now()
       );
 
+      -- Encrypted reminders (lib/pushReminders.ts): only send time + ciphertext.
+      CREATE TABLE IF NOT EXISTS push_reminders (
+        id BIGSERIAL PRIMARY KEY,
+        endpoint TEXT NOT NULL REFERENCES push_subscriptions(endpoint) ON DELETE CASCADE,
+        send_at TIMESTAMPTZ NOT NULL,
+        payload TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS idx_push_reminders_send_at ON push_reminders (send_at);
+      CREATE INDEX IF NOT EXISTS idx_push_reminders_endpoint ON push_reminders (endpoint);
+
       -- Files table
       CREATE TABLE IF NOT EXISTS class_data (
         class_id TEXT PRIMARY KEY,
