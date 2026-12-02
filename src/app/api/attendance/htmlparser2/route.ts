@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import VTOPClient from "@/lib/clients/VTOPClient";
-import { parseDocument } from "htmlparser2";
-import { selectAll } from "css-select";
-import { textContent, getAttributeValue } from "domutils";
-import type { AnyNode, Element } from "domhandler";
 import { URLSearchParams } from "url";
 import fetchTimetable from "@/lib/fetchTimeTable.htmlparser2";
 import { attendanceItem, courseItem } from "@/types/data/attendance";
+import {
+    parseAttendanceHtml,
+    parseAttendanceDetailHtml,
+    extractDetailKey,
+    extractLegacyDetailKey,
+} from "@/lib/parseAttendance";
 
 import { getMarks } from "@/lib/marks.htmlparser2";
 import { parseStudentProfile } from "@/lib/parsers/student-profile.htmlparser2";
@@ -32,14 +34,6 @@ async function batchAll<T, R>(
   const workers = Array.from({ length: Math.min(concurrency, items.length) }, () => worker());
   await Promise.all(workers);
   return results;
-}
-
-function textOf(node: AnyNode | undefined | null): string {
-    return node ? textContent(node).replace(/\r\n/g, "\n").trim() : "";
-}
-
-function getCells(row: AnyNode): Element[] {
-    return selectAll("td", row) as Element[];
 }
 
 function mergeAttendanceWithTimetable(attendance: attendanceItem[], timetable: courseItem[]): attendanceItem[] {
@@ -93,8 +87,9 @@ function mergeAttendanceWithTimetable(attendance: attendanceItem[], timetable: c
 
 /**
  * Backup/experimental attendance route fully swapped to htmlparser2 + css-select/domutils
- * for HTML parsing: inline attendance/detail parsing plus timetable, marks, and student
- * profile parsing (via *.htmlparser2 helpers). Original /api/attendance remains unchanged.
+ * for HTML parsing: timetable, marks, and student profile parsing (via *.htmlparser2 helpers)
+ * while attendance/detail parsing uses the shared cheerio-based parser.
+ * Original /api/attendance remains unchanged.
  */
 export async function POST(req: Request) {
     try {
@@ -154,7 +149,7 @@ export async function POST(req: Request) {
                         _csrf: String(csrf),
                         nocache: Date.now().toString(),
                     }).toString(),
-                    { headers: { Cookie: cookieHeader, "Content-Type": "application/x-www-form-urlencoded" } }
+                    { headers: { Cookie: cookieHeader, "Content-Type": "application/x-www/form-urlencoded" } }
                 );
                 const profile = parseStudentProfile(identityRes.data);
                 const regNumber = profile.registerNo || profile.applicationNumber;
@@ -179,34 +174,7 @@ export async function POST(req: Request) {
             );
         }
 
-        const doc = parseDocument(ttRes.data);
-        const attendance: attendanceItem[] = [];
-
-        const rows = selectAll("#getStudentDetails table tr", doc);
-        for (const row of rows) {
-            const cols = getCells(row);
-            if (cols.length < 10) continue;
-
-            const code = textOf(cols[1]);
-            const slot = textOf(cols[4]);
-            attendance.push({
-                slNo: textOf(cols[0]),
-                courseCode: slot.startsWith("L") ? code + "(L)" : code + "(T)",
-                courseTitle: textOf(cols[2]),
-                courseType: textOf(cols[3]),
-                slotName: slot,
-                faculty: textOf(cols[5]).replace(/\s+/g, " ").trim(),
-                registrationDate: textOf(cols[7]),
-                attendanceDate: textOf(cols[8]),
-                attendedClasses: parseInt(textOf(cols[9]), 10),
-                totalClasses: parseInt(textOf(cols[10]), 10),
-                attendancePercentage: textOf(cols[11]),
-                viewLink: (() => {
-                    const link = selectAll("a", cols[13] ?? row)[0] as Element | undefined;
-                    return link ? (getAttributeValue(link, "onclick") ?? null) : null;
-                })(),
-            });
-        }
+        const attendance: attendanceItem[] = parseAttendanceHtml(ttRes.data);
 
         const mergedAttendance: attendanceItem[] =
             mergeAttendanceWithTimetable(attendance, courseInfo);
@@ -214,12 +182,9 @@ export async function POST(req: Request) {
         async function fetchDetail(course: attendanceItem): Promise<attendanceItem> {
             if (!course.viewLink || typeof course.viewLink !== "string") return course;
 
-            const match = course.viewLink.match(
-                /processViewAttendanceDetail\('([^']+)','([^']+)'\)/
-            );
-            if (!match) return course;
-
-            const [, classId, slotName] = match;
+            const key = extractDetailKey(course.viewLink);
+            const legacyKey = key ? null : extractLegacyDetailKey(course.viewLink);
+            if (!key && !legacyKey) return course;
 
             try {
                 const attendanceRes = await client.post(
@@ -228,32 +193,28 @@ export async function POST(req: Request) {
                         _csrf: String(csrf),
                         authorizedID: String(authorizedID),
                         x: Date.now().toString(),
-                        classId: String(classId),
-                        slotName: String(slotName),
+                        ...(key
+                            ? {
+                                semesterSubId: key.semesterSubId,
+                                registerNumber: key.registerNumber || String(authorizedID),
+                                courseId: key.courseId,
+                                courseType: key.courseType,
+                            }
+                            : { classId: legacyKey!.classId, slotName: legacyKey!.slotName }),
                     }).toString(),
                     {
                         headers: {
                             Cookie: cookieHeader,
-                            "Content-Type": "application/x-www-form-urlencoded",
+                            "Content-Type": "application/x-www/form-urlencoded",
+                            Referer: "https://vtopcc.vit.ac.in/vtop/open/page",
                         },
                     }
                 );
 
-                const detailDoc = parseDocument(attendanceRes.data);
-                const detailed: Array<{ date: string; status: string }> = [];
-                const detailRows = selectAll("table.table tr", detailDoc);
-
-                for (let i = 0; i < detailRows.length; i++) {
-                    if (i === 0) continue; // header
-                    const cols = getCells(detailRows[i]);
-                    if (cols.length < 5) continue;
-                    detailed.push({
-                        date: textOf(cols[1]),
-                        status: textOf(cols[4]),
-                    });
-                }
-
-                course.viewLink = detailed as unknown as typeof course.viewLink;
+                const detail = parseAttendanceDetailHtml(attendanceRes.data);
+                course.viewLink = detail.entries as unknown as typeof course.viewLink;
+                if (detail.registrationDate) course.registrationDate = detail.registrationDate;
+                if (detail.attendanceDate) course.attendanceDate = detail.attendanceDate;
             } catch (err: unknown) {
                 console.error(
                     `Failed fetching detail for ${course.courseCode}`,
