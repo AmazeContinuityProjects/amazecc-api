@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { getDbPool } from '@/lib/db';
+import { SUPERADMIN_PERMISSIONS } from '@/lib/permissions';
 
 function getSecret(): string {
     const secret = process.env.ADMIN_SECRET;
@@ -39,7 +40,7 @@ function generateSignature(payload: string): string {
  * Signs a username to create a secure admin token.
  * Format: base64(payload).signature
  */
-export const SUPERADMIN_PERMISSIONS = ['dashboard', 'qbank', 'buses', 'push', 'fresher-resources', 'faculty-directories', 'faculty-directory', 'users', 'transport', 'gorobo'];
+export { SUPERADMIN_PERMISSIONS };
 
 export function signAdminToken(username: string, role: 'superadmin' | 'admin' = 'superadmin', permissions: string[] = SUPERADMIN_PERMISSIONS): string {
     const payloadObj = {

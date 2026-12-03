@@ -39,6 +39,7 @@
 import { NextResponse } from 'next/server';
 import { getDbPool } from '@/lib/db';
 import { requireAdminAuth } from '@/lib/auth';
+import { isValidPermission } from '@/lib/permissions';
 
 export const dynamic = 'force-dynamic';
 
@@ -120,12 +121,7 @@ export async function PATCH(req: Request, context: RouteContext) {
     }
 
     if (body.permissions !== undefined) {
-      const validPermissions = [
-        'dashboard', 'qbank', 'buses', 'push', 'users', 'transport', 'gorobo',
-        'fresher-resources', 'faculty-directory', 'faculty-directories',
-        'cabshare', 'clubs', 'storage', 'audit_logs', 'settings'
-      ];
-      const invalidPerms = body.permissions.filter((p: string) => !validPermissions.includes(p));
+      const invalidPerms = body.permissions.filter((p: string) => !isValidPermission(p));
       if (invalidPerms.length > 0) {
         return NextResponse.json(
           { success: false, error: `Invalid permissions: ${invalidPerms.join(', ')}` },
