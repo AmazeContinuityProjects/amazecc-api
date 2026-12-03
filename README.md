@@ -62,6 +62,19 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) to see the API docs.
 
+### Amaze ID (Better Auth)
+
+Admin and social identity are resolved at `auth.amazecc.com`, the same Better
+Auth instance Hono uses. Set:
+
+- `BETTER_AUTH_SECRET` — **the same secret as the Hono worker**; used to verify
+  the signed `better-auth.session_token` locally before calling the auth origin.
+- `AUTH_BASE_URL` — optional, defaults to `https://auth.amazecc.com`.
+
+Send either `Authorization: Bearer <session token>` or the session cookie.
+VTOP-scrape flows still use VTOP's own `_csrf` token from the live session; Amaze
+ID flows are cookie/Bearer based and need no CSRF token of their own.
+
 > **Note:** This project uses Next.js 16 (App Router) with breaking changes from earlier versions. See `AGENTS.md` for details if contributing via AI agents.
 
 ---
