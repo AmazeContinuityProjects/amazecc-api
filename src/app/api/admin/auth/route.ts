@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { signAdminToken } from '@/lib/auth';
+import { SUPERADMIN_PERMISSIONS } from '@/lib/permissions';
 import { getDbPool } from '@/lib/db';
 import { checkRateLimit, rateLimitResponse, getClientIp } from '@/lib/rateLimit';
 import { logAdminAction } from '@/lib/audit';
@@ -120,7 +121,7 @@ export async function POST(req: Request) {
         if (isSuperadmin) {
             // Superadmin from env var - full access
             role = 'superadmin';
-            permissions = ['dashboard', 'qbank', 'buses', 'push', 'fresher-resources', 'faculty-directories', 'faculty-directory', 'users', 'transport', 'gorobo'];
+            permissions = SUPERADMIN_PERMISSIONS;
             
             // Ensure superadmin exists in database
             try {

@@ -2,6 +2,7 @@ import VTOPClient, { getVtopReferer } from "@/lib/clients/VTOPClient";
 import { parseStudentProfile, isRegistrationNumber } from "@/lib/parsers/student-profile";
 import { URLSearchParams } from "url";
 import { ownerKeyFor } from "./socialDb";
+import { verifyAmazeSession } from "./amazeId";
 
 /**
  * The one place a request's caller is established.
@@ -29,11 +30,35 @@ export type CallerResult =
   | { ok: true; caller: CallerIdentity }
   | { ok: false; status: number; error: string; detail?: Record<string, unknown> };
 
-export async function identifyCaller(body: {
-  cookies?: string | string[];
-  authorizedID?: string;
-  csrf?: string;
-}): Promise<CallerResult> {
+export async function identifyCaller(
+  body: {
+    cookies?: string | string[];
+    authorizedID?: string;
+    csrf?: string;
+  },
+  req?: Request,
+): Promise<CallerResult> {
+  // Amaze ID (Better Auth at auth.amazecc.com) is the preferred identity source:
+  // grants and peer visibility are keyed by the linked VTOP register number on
+  // the user record, not by a reg number the client asserts in its body.
+  if (req) {
+    const identity = await verifyAmazeSession(req);
+    if (identity?.vtopRegNo) {
+      const regNo = identity.vtopRegNo.trim().toUpperCase();
+      return {
+        ok: true,
+        caller: {
+          ownerKey: ownerKeyFor(regNo),
+          displayName: identity.name,
+          regNo,
+          cookies: "",
+          authorizedID: regNo,
+          csrf: "",
+        },
+      };
+    }
+  }
+
   const cookieHeader = Array.isArray(body.cookies) ? body.cookies.join("; ") : body.cookies;
   const { authorizedID, csrf } = body;
 

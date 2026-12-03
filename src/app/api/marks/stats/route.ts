@@ -1,15 +1,7 @@
 import { NextResponse } from "next/server";
-import { URLSearchParams } from "url";
-import VTOPClient from "@/lib/clients/VTOPClient";
-import { parseStudentProfile } from "@/lib/parsers/student-profile";
 import { getClientIp, checkRateLimit, rateLimitResponse } from "@/lib/rateLimit";
 import { getDbErrorStatus, getDbErrorMessage } from "@/lib/db";
-import {
-  ensureSchema,
-  enrolledSubset,
-  ownerKeyFor,
-  statsForClasses,
-} from "@/lib/marksStats";
+import { statsForClasses } from "@/lib/marksStats";
 
 /**
  * @openapi
@@ -17,16 +9,11 @@ import {
  *   post:
  *     tags:
  *       - Marks
- *     summary: Cohort statistics for classes the caller is enrolled in
+ *     summary: Public cohort statistics for any class ids
  *     description: >
- *       The caller names the classes it wants to display; each id is checked against
- *       the enrollment recorded when `/api/attendance` scraped this student's own
- *       marks. Anything not enrolled is dropped, so the parameter cannot be used to
- *       enumerate a cohort the caller does not belong to — which is what the old
- *       `?classes=a,b,c` query parameter allowed anyone to do.
- *
- *       Requires POST because the client's request layer only attaches VTOP credentials
- *       to a POST carrying a body; a GET would arrive anonymous.
+ *       Aggregate cohort statistics are public: any caller may request any class
+ *       ids. No VTOP credentials or enrollment check are required. Intended to be
+ *       served through cache.amazecc.com with a 3-hour freshness window.
  *     requestBody:
  *       required: true
  *       content:
@@ -69,23 +56,8 @@ export async function POST(req: Request) {
   const rl = checkRateLimit(`marks-stats:${ip}`, 60, 60_000);
   if (!rl.allowed) return rateLimitResponse(rl.retryAfterMs);
 
-  const { cookies, authorizedID, csrf, classIds } = (await req
-    .json()
-    .catch(() => ({}))) as {
-    cookies?: string | string[];
-    authorizedID?: string;
-    csrf?: string;
-    classIds?: string[];
-  };
-
-  const cookieHeader = Array.isArray(cookies) ? cookies.join("; ") : cookies;
-  if (!cookieHeader || !authorizedID || !csrf) {
-    return fail(400, "missing_credentials", {
-      detail: "Missing cookies, csrf or authorizedID",
-    });
-  }
-
-  const client = VTOPClient();
+  // Public aggregate read: no VTOP credentials required. Any caller may read any class.
+  const { classIds } = (await req.json().catch(() => ({}))) as { classIds?: string[] };
 
   try {
     if (!Array.isArray(classIds) || classIds.length === 0) {
@@ -105,48 +77,12 @@ export async function POST(req: Request) {
       return fail(400, "no_valid_classes", { detail: "No usable class ids" });
     }
 
-    // Identity from the VTOP response, never the body — a caller cannot name someone
-    // else's enrollment.
-    const identityRes = await client.post(
-      "/vtop/studentsRecord/StudentProfileAllView",
-      new URLSearchParams({
-        verifyMenu: "true",
-        authorizedID,
-        _csrf: csrf,
-        nocache: Date.now().toString(),
-      }).toString(),
-      {
-        headers: {
-          Cookie: cookieHeader,
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-      }
-    );
-
-    const profile = parseStudentProfile(identityRes.data);
-    const regNumber = profile.registerNo || profile.applicationNumber;
-    if (!regNumber) {
-      return fail(401, "vtop_identity_unresolved", {
-        detail:
-          "VTOP returned no REGISTER NO for these cookies. The session is not this student's, or has expired.",
-      });
-    }
-
-    await ensureSchema();
-
-    // The caller names the classes it wants to display; the enrollment table decides
-    // which of those it may actually have. Anything else is silently dropped rather
-    // than refused, so a stale id degrades to "no data" instead of an error.
-    const allowed = await enrolledSubset(ownerKeyFor(regNumber), requested);
-    const stats = await statsForClasses(allowed);
+    const stats = await statsForClasses(requested);
 
     const withData = Object.values(stats).filter(
       (s) => s && (s.count ?? 0) > 0
     ).length;
-    console.log(
-      `marks/stats: requested ${requested.length}, enrolled ${allowed.length}, ` +
-        `${withData} with data`
-    );
+    console.log(`marks/stats: requested ${requested.length}, ${withData} with data`);
 
     return NextResponse.json({ success: true, stats });
   } catch (err: unknown) {

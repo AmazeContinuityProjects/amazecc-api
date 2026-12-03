@@ -34,7 +34,8 @@ export async function POST(req: Request) {
 
   const body = await readBody(req);
   const ident = await identifyCaller(
-    body as { cookies?: string; authorizedID?: string; csrf?: string }
+    body as { cookies?: string; authorizedID?: string; csrf?: string },
+    req,
   );
   if (!ident.ok) {
     return NextResponse.json(
