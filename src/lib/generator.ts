@@ -14,15 +14,22 @@
  */
 import { createHmac } from "node:crypto";
 
-const KEY = process.env.GENERATOR_KEY;
-
-if (!KEY) {
-  throw new Error(
-    "GENERATOR_KEY is not set. Set GENERATOR_KEY in the environment before starting the worker.",
-  );
+/**
+ * Read the key when a hash is actually needed, not at module evaluation.
+ *
+ * Next.js collects page configuration at build time, where runtime secrets are
+ * deliberately absent; a module-level throw made every build fail unless the
+ * secret leaked into the build environment. Fail at the first real use instead.
+ */
+function generatorKey(): string {
+  const key = process.env.GENERATOR_KEY;
+  if (!key) {
+    throw new Error(
+      "GENERATOR_KEY is not set. Set GENERATOR_KEY in the environment before starting the worker.",
+    );
+  }
+  return key;
 }
-
-const GENERATOR_KEY: string = KEY;
 
 /**
  * Deterministic keyed hash of an arbitrary string.
@@ -32,5 +39,5 @@ const GENERATOR_KEY: string = KEY;
  * identifier without ambiguity.
  */
 export function hash(input: string): string {
-  return createHmac("sha256", GENERATOR_KEY).update(input).digest("hex");
+  return createHmac("sha256", generatorKey()).update(input).digest("hex");
 }
