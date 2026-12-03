@@ -36,7 +36,8 @@ export async function POST(req: Request) {
   // Even a lookup needs a live session, so an unauthenticated caller cannot
   // walk handles at all.
   const ident = await identifyCaller(
-    body as { cookies?: string; authorizedID?: string; csrf?: string }
+    body as { cookies?: string; authorizedID?: string; csrf?: string },
+    req,
   );
   if (!ident.ok) {
     return NextResponse.json(

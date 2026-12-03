@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { getDbPool } from '@/lib/db';
 import { SUPERADMIN_PERMISSIONS } from '@/lib/permissions';
+import { verifyAmazeSession } from '@/lib/amazeId';
 
 function getSecret(): string {
     const secret = process.env.ADMIN_SECRET;
@@ -112,6 +113,20 @@ export async function verifyAdminFromRequest(req: Request): Promise<AdminTokenPa
 
 export async function requireAdminAuth(req: Promise<Request> | Request): Promise<{ username: string; role: 'superadmin' | 'admin'; permissions: string[] } | NextResponse> {
     const request = await req;
+
+    // Amaze ID sessions are resolved by auth.amazecc.com (Better Auth). Role and
+    // granular section keys come from that user record — no local grant row and
+    // no VTOP CSRF token are involved.
+    const identity = await verifyAmazeSession(request);
+    if (identity && identity.role !== 'user') {
+        return {
+            username: identity.vtopRegNo || identity.email,
+            role: identity.role,
+            permissions: identity.role === 'superadmin' ? SUPERADMIN_PERMISSIONS : identity.permissions,
+        };
+    }
+
+    // Legacy HMAC admin token — kept for existing admin tooling during the cutover.
     const payload = await verifyAdminFromRequest(request);
     if (!payload) {
         return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });

@@ -11,6 +11,8 @@ import {
 } from "@/lib/parseAttendance";
 
 import { getMarks } from "@/lib/marks";
+import { ingestAtAttendance } from "@/lib/attendanceIngest";
+import { publicErrorMessage } from "@/lib/publicError";
 
 async function batchAll<T, R>(
   items: T[],
@@ -155,8 +157,14 @@ export async function POST(req: Request) {
 
         const cookieHeader = Array.isArray(cookies) ? cookies.join("; ") : cookies;
 
-        if (!csrf || !authorizedID)
-            throw new Error("Cannot find _csrf or authorizedID");
+        // Hono-style contract: every failure is a JSON envelope, not a thrown
+        // string that Next turns into HTML or a bare error.
+        if (!csrf || !authorizedID) {
+            return NextResponse.json(
+                { success: false, error: "Cannot find _csrf or authorizedID" },
+                { status: 400 }
+            );
+        }
 
         const client = VTOPClient();
 
@@ -197,7 +205,20 @@ export async function POST(req: Request) {
             courseCreditMap
         );
 
-        // Student profile fetch/enrollment recording moved off this route to /api/whoami.
+        // Auto-ingest marks and class enrollment from the verified VTOP session.
+        // This replaces the retired /api/marks/sync write path and mirrors Hono.
+        if (typeof marksRes !== "string") {
+            try {
+                const regNo = String(authorizedID).trim().toUpperCase();
+                await ingestAtAttendance(regNo, marksRes.courses, String(authorizedID));
+            } catch (err: unknown) {
+                // Optional side effect: attendance itself must stay available.
+                console.error(
+                    "[attendance] marks/enrollment ingestion failed:",
+                    err instanceof Error ? err.message : String(err)
+                );
+            }
+        }
 
         const attendance: attendanceItem[] = parseAttendanceHtml(ttRes.data);
 
@@ -260,7 +281,10 @@ export async function POST(req: Request) {
         );
     } catch (err: unknown) {
         console.error(err);
-        return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+        return NextResponse.json(
+            { success: false, error: publicErrorMessage(err) },
+            { status: 500 }
+        );
     }
 }
 
