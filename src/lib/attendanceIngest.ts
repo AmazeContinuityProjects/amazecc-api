@@ -11,6 +11,7 @@
 import { getDbPool } from "./db";
 import {
   ensureSchema,
+  OVERALL_SNAPSHOT_WEIGHTAGE,
   ownerKeyFor,
   recordContribution,
   recordEnrollment,
@@ -45,7 +46,17 @@ function assessmentTotals(course: CourseItem | undefined) {
   return { weightPercent, weightedMarks };
 }
 
-function overallPercent(theory: CourseItem | undefined, lab: CourseItem | undefined): number | null {
+/**
+ * The blended overall total and the published weightage behind it.
+ *
+ * `available` (0–100) is how much of the course VTOP has published so far,
+ * credit-blended across theory/lab exactly like `mark` — it is what the
+ * class-60/class-100 milestones in `recordContribution` key off.
+ */
+function overallSnapshot(
+  theory: CourseItem | undefined,
+  lab: CourseItem | undefined,
+): { mark: number; available: number } | null {
   const theoryTotals = assessmentTotals(theory);
   const labTotals = assessmentTotals(lab);
 
@@ -67,7 +78,7 @@ function overallPercent(theory: CourseItem | undefined, lab: CourseItem | undefi
   }
 
   if (available <= 0) return null;
-  return Math.min(100, Math.ceil((earned / available) * 100 - 1e-9));
+  return { mark: Math.min(100, Math.ceil((earned / available) * 100 - 1e-9)), available };
 }
 
 /** Theory/lab pairs are one course: one overall contribution plus per-assessment ones. */
@@ -87,8 +98,20 @@ export function buildMarkContributions(courses: CourseItem[]): Contribution[] {
     const classId = group.theory?.classNbr || group.lab?.classNbr;
     if (!classId) continue;
 
-    const overall = overallPercent(group.theory, group.lab);
-    if (overall !== null) contributions.push({ classId, scope: "overall", mark: overall });
+    // Overall is milestone-gated: nothing is stored until at least 60% of the
+    // course weightage is published (the class-60 snapshot), then frozen
+    // until the final weightage replaces it (class 100) inside
+    // `recordContribution`. Per-assessment contributions below are not
+    // gated — a published assessment percentage is final whenever it lands.
+    const overall = overallSnapshot(group.theory, group.lab);
+    if (overall !== null && overall.available >= OVERALL_SNAPSHOT_WEIGHTAGE) {
+      contributions.push({
+        classId,
+        scope: "overall",
+        mark: overall.mark,
+        availableWeightage: overall.available,
+      });
+    }
 
     for (const component of ["theory", "lab"] as const) {
       for (const assessment of group[component]?.assessments ?? []) {
@@ -108,9 +131,11 @@ export interface IngestionResult {
 }
 
 /**
- * Record enrollment and marks for the authenticated student. Idempotent: an
- * existing value_token makes recordContribution skip the row, and enrollment
- * uses ON CONFLICT DO UPDATE on updated_at.
+ * Record enrollment and marks for the authenticated student. Idempotent:
+ * per-assessment contributions freeze at first sight (an existing token
+ * skips the row), the overall freezes at its class-60 snapshot and is
+ * replaced only at final weightage, and enrollment uses ON CONFLICT DO
+ * UPDATE on updated_at.
  */
 export async function ingestAtAttendance(
   regNo: string,

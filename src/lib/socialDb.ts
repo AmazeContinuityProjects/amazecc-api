@@ -1,6 +1,5 @@
 import { getDbPool } from "./db";
-import { maskUserID } from "./mask";
-import { hash } from "./generator";
+import { hash, identityHash } from "./generator";
 import type { BusyMap, SocialCourse } from "./socialTypes";
 
 /**
@@ -11,7 +10,7 @@ import type { BusyMap, SocialCourse } from "./socialTypes";
  * no `db:push` script, so inline DDL is the house style — and it also means
  * the schema only exists in production once a route has actually been hit.
  *
- * `owner_key` is `maskUserID(registerNo)`: a keyed, one-way pseudonym, so no
+ * `owner_key` is `identityHash(registerNo)`: a keyed, one-way pseudonym, so no
  * plaintext registration number is stored in any table this feature creates
  * (the friend finder's `ffcs_match_entries.register_no` is the documented exception,
  * shared only with reciprocal overlap sharers).
@@ -23,7 +22,7 @@ export const SEMESTER_CONFIG_KEY = "social_current_semester";
 
 /** Upper-cased before hashing so the key is stable across input casing. */
 export function ownerKeyFor(regNumber: string): string {
-  return maskUserID(regNumber.trim().toUpperCase());
+  return identityHash(regNumber);
 }
 
 export async function ensureSchema(): Promise<void> {
