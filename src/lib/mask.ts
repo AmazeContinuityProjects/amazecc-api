@@ -1,18 +1,9 @@
-import { createHmac } from "node:crypto";
-import "dotenv/config";
-
-const SALT = process.env.ID_SALT!;
+import { hash } from "./generator";
 
 export function maskUserID(userID: string): string {
-  return createHmac("sha256", SALT)
-    .update(userID)
-    .digest("hex")
-    .substring(0, 16);
+  return hash(`mask:user:${userID.trim().toUpperCase()}`).substring(0, 16);
 }
 
 export function maskIP(ipAddress: string): string {
-  return createHmac("sha256", SALT)
-    .update(ipAddress)
-    .digest("hex")
-    .substring(0, 32);
+  return hash(`mask:ip:${ipAddress.trim()}`).substring(0, 32);
 }

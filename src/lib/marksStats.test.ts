@@ -4,11 +4,14 @@ import {
   assessmentKeyFor,
   valueToken,
   ownerKeyFor,
+  recoverOverallMark,
   standardDeviation,
   recordContribution,
   statsForClasses,
   OVERALL_KEY,
 } from "./marksStats";
+import { buildMarkContributions } from "./attendanceIngest";
+import type { CourseItem } from "../types/data/marks";
 
 /**
  * Unit tests for the cohort statistics.
@@ -73,6 +76,18 @@ describe("ownerKeyFor", () => {
   });
 });
 
+describe("recoverOverallMark", () => {
+  it("round-trips the integer overall domain", () => {
+    for (const mark of [0, 1, 42, 99, 100]) {
+      expect(recoverOverallMark(valueToken(mark))).toBe(mark);
+    }
+  });
+
+  it("is null for a fractional token the integer search cannot reach", () => {
+    expect(recoverOverallMark(valueToken(70.5))).toBeNull();
+  });
+});
+
 describe("standardDeviation", () => {
   it("is zero when there is no spread to report", () => {
     expect(standardDeviation({ count: 0, mean: 0, m2: 0 })).toBe(0);
@@ -107,6 +122,9 @@ function fakeClient(legacy: Array<{ class_id: string; user_hash: string }> = [])
     tokens,
     accs,
     async query(sql: string, params: unknown[] = []) {
+      if (sql.includes("pg_advisory_xact_lock")) {
+        return { rows: [] };
+      }
       if (sql.includes("FROM class_user_hashes_legacy")) {
         const hit = legacy.some(
           (r) => r.class_id === params[0] && r.user_hash === params[1]
@@ -306,6 +324,123 @@ describe("recordContribution", () => {
     const stored = [...db.tokens.values()][0].value_token;
     expect(stored).not.toContain("80");
     expect(stored).toMatch(/^[0-9a-f]{16}$/);
+  });
+});
+
+// ── overall milestones (class 60 / class 100) ────────────────────────────────
+
+describe("overall milestones", () => {
+  let db: Fake;
+  const now = 1_700_000_000_000;
+  const overall = (mark: number, availableWeightage: number) => ({
+    classId: "C1",
+    scope: "overall" as const,
+    mark,
+    prevMark: null,
+    availableWeightage,
+  });
+
+  beforeEach(() => {
+    db = fakeClient();
+  });
+
+  it("stores at 60% weightage, freezes until final, then replaces at 100%", async () => {
+    expect(await recordContribution(db as never, "owner-1", overall(70, 60), now)).toBe("added");
+
+    // Mid-semester refresh without a claim: the class-60 snapshot stands.
+    expect(await recordContribution(db as never, "owner-1", overall(75, 80), now + 1)).toBe("skipped");
+    expect(readAcc(db)).toMatchObject({ count: 1, mean: 70 });
+
+    // Final weightage: replace via the recovered previous integer mark.
+    expect(await recordContribution(db as never, "owner-1", overall(75, 100), now + 2)).toBe("replaced");
+    const acc = readAcc(db);
+    expect(acc.count).toBe(1);
+    expect(acc.mean).toBeCloseTo(75, 9);
+
+    // Same final value again: nothing to do.
+    expect(await recordContribution(db as never, "owner-1", overall(75, 100), now + 3)).toBe("skipped");
+  });
+
+  it("stores a final total directly when the first sync is already complete", async () => {
+    expect(await recordContribution(db as never, "owner-1", overall(66, 100), now)).toBe("added");
+    expect(readAcc(db)).toMatchObject({ count: 1, mean: 66 });
+  });
+
+  it("still replaces on an explicit matching claim before the final milestone", async () => {
+    await recordContribution(db as never, "owner-1", overall(70, 60), now);
+    const outcome = await recordContribution(
+      db as never, "owner-1",
+      { classId: "C1", scope: "overall", mark: 72, prevMark: 70, availableWeightage: 70 },
+      now + 1,
+    );
+    expect(outcome).toBe("replaced");
+    expect(readAcc(db).mean).toBeCloseTo(72, 9);
+  });
+
+  it("cannot replace at final weightage when the stored token is fractional", async () => {
+    // A pre-milestone client minted a float token; the integer search cannot
+    // recover it, so the safe answer is to skip rather than double-count.
+    db.tokens.set("C1|owner-1|overall|overall", { value_token: valueToken(70.5) });
+    db.accs.set("o|C1", { count: 1, mean: 70.5, m2: 0 });
+    const outcome = await recordContribution(db as never, "owner-1", overall(80, 100), now);
+    expect(outcome).toBe("skipped");
+    expect(readAcc(db).mean).toBeCloseTo(70.5, 9);
+  });
+});
+
+// ── ingest milestone gating ──────────────────────────────────────────────────
+
+describe("buildMarkContributions overall gating", () => {
+  const assessment = (title: string, weightagePercent: string, weightageMark: string) => ({
+    slNo: title,
+    title,
+    maxMark: "30",
+    weightagePercent,
+    status: "",
+    scoredMark: "15",
+    weightageMark,
+  });
+
+  const theoryCourse = (assessments: CourseItem["assessments"]): CourseItem => ({
+    slNo: "1",
+    classNbr: "CH1",
+    courseCode: "CSE1001",
+    credits: 4,
+    courseTitle: "Algorithms",
+    courseType: "Theory",
+    courseSystem: "",
+    faculty: "",
+    slot: "A1",
+    courseMode: "",
+    assessments,
+  });
+
+  const overallOf = (courses: CourseItem[]) =>
+    buildMarkContributions(courses).find((c) => c.scope === "overall");
+
+  it("does not emit an overall below 60% published weightage", () => {
+    const courses = [theoryCourse([assessment("CAT I", "30", "15")])];
+    expect(overallOf(courses)).toBeUndefined();
+    // Per-assessment contributions are not gated.
+    expect(buildMarkContributions(courses).length).toBe(1);
+  });
+
+  it("emits the class-60 snapshot at 60% published weightage", () => {
+    const courses = [
+      theoryCourse([assessment("CAT I", "30", "15"), assessment("CAT II", "30", "15")]),
+    ];
+    expect(overallOf(courses)).toMatchObject({ mark: 50, availableWeightage: 60 });
+  });
+
+  it("emits the final overall at 100% published weightage", () => {
+    const courses = [
+      theoryCourse([
+        assessment("CAT I", "30", "15"),
+        assessment("CAT II", "30", "15"),
+        assessment("Final Assessment Test", "40", "20"),
+      ]),
+    ];
+    expect(overallOf(courses)).toMatchObject({ mark: 50, availableWeightage: 100 });
   });
 });
 
