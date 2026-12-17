@@ -168,29 +168,28 @@ export async function POST(req: Request) {
 
         const client = VTOPClient();
 
-        const ttRes = await client.post(
-            "/vtop/processViewStudentAttendance",
-            new URLSearchParams({
-                authorizedID: String(authorizedID),
-                semesterSubId: semesterId ?? "",
-                _csrf: String(csrf),
-                x: Date.now().toString(),
-            }).toString(),
-            {
-                headers: {
-                    Cookie: cookieHeader,
-                    "Content-Type": "application/x-www-form-urlencoded",
-                    Referer: "https://vtopcc.vit.ac.in/vtop/open/page",
-                },
-            }
-        );
-
-        const courseInfo: courseItem[] = await fetchTimetable(
-            cookieHeader,
-            authorizedID,
-            csrf,
-            (semesterId as string)
-        );
+        // The attendance list and timetable are separate VTOP pages; neither
+        // request consumes the other's response. Fetch them together so their
+        // network latency does not add up on the sync critical path.
+        const [ttRes, courseInfo] = await Promise.all([
+            client.post(
+                "/vtop/processViewStudentAttendance",
+                new URLSearchParams({
+                    authorizedID: String(authorizedID),
+                    semesterSubId: semesterId ?? "",
+                    _csrf: String(csrf),
+                    x: Date.now().toString(),
+                }).toString(),
+                {
+                    headers: {
+                        Cookie: cookieHeader,
+                        "Content-Type": "application/x-www-form-urlencoded",
+                        Referer: "https://vtopcc.vit.ac.in/vtop/open/page",
+                    },
+                }
+            ),
+            fetchTimetable(cookieHeader, authorizedID, csrf, semesterId as string),
+        ]);
         const courseCreditMap: Record<string, number> = {};
         courseInfo.forEach(course => {
             courseCreditMap[course.courseCode.trim()] = parseFloat(course.LTPJC?.split(" ")[4] || "0");
