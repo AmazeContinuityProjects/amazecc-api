@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
 import { getDbPool } from "@/lib/db";
-import { maskUserID } from "@/lib/mask";
+import { hashMark, identityHash } from "@/lib/generator";
 /**
  * Class-cohort marks statistics.
  *
@@ -37,6 +37,21 @@ export const OVERALL_KEY = "overall";
 const MARK_MIN = 0;
 const MARK_MAX = 100;
 
+/**
+ * Published weightage (%) at which an overall contribution is first stored
+ * (the "class 60" snapshot). Below this the overall is not stored at all: a
+ * total renormalised over a few percent of published weightage is not a
+ * cohort statistic, it is noise.
+ */
+export const OVERALL_SNAPSHOT_WEIGHTAGE = 60;
+
+/**
+ * At/above this published weightage an overall contribution is final
+ * ("class 100") and replaces the snapshot. Slightly under 100 because VTOP
+ * weightage strings (e.g. three thirds) can sum to 99.99 in floating point.
+ */
+const OVERALL_FINAL_WEIGHTAGE_MIN = 99.5;
+
 /* ── identity and key derivation ──────────────────────────────────────────── */
 
 /**
@@ -46,7 +61,7 @@ const MARK_MAX = 100;
  * caller cannot name someone else's row. Mirrors `socialDb.ownerKeyFor`.
  */
 export function ownerKeyFor(regNumber: string): string {
-  return maskUserID(regNumber.trim().toUpperCase());
+  return identityHash(regNumber);
 }
 
 /**
@@ -92,7 +107,24 @@ export function assessmentKeyFor(
  * difference in how the client formatted a number cannot fork a student's history.
  */
 export function valueToken(mark: number): string {
-  return maskUserID(`mk::${mark.toFixed(6)}`);
+  return hashMark(mark);
+}
+
+/**
+ * Recover an overall mark from its token by trying the integer domain.
+ *
+ * Overall contributions are ceiled integers (see `attendanceIngest`), so the
+ * 101-element domain these tokens live in can be searched exhaustively *with
+ * the server key* — the client, which never holds it, cannot. This is what
+ * lets the class-100 milestone replace a student's class-60 snapshot
+ * server-side, where no `prevMark` claim exists. Fractional tokens minted by
+ * the retired client path return `null` and fall back to claim-or-skip.
+ */
+export function recoverOverallMark(token: string): number | null {
+  for (let m = MARK_MIN; m <= MARK_MAX; m++) {
+    if (valueToken(m) === token) return m;
+  }
+  return null;
 }
 
 /* ── schema ───────────────────────────────────────────────────────────────── */
@@ -183,7 +215,12 @@ function addTo(acc: Acc, x: number): Acc {
   return { count, mean, m2 };
 }
 
-/** Sample standard deviation, guarded. `count <= 1` has no spread to report. */
+/**
+ * Population standard deviation (`m2 / count`), guarded — `count <= 1` has no
+ * spread to report. Population, not sample: the synced contributors are a
+ * large fraction of the cohort rather than a small sample of it, and this
+ * matches UniCC's `addClassData` definition the clients were calibrated on.
+ */
 export function standardDeviation(acc: Acc): number {
   if (acc.count <= 1) return 0;
   return Math.sqrt(Math.max(0, acc.m2) / acc.count);
@@ -239,6 +276,13 @@ export type Contribution = {
   mark: number;
   /** What the client believes it last contributed, or null if it has no record. */
   prevMark?: number | null;
+  /**
+   * Published weightage % behind an overall contribution (server ingest only).
+   * Drives the class-60/class-100 milestones: stored at ≥60, frozen until the
+   * final weightage, then replaced. Assessments ignore this — they freeze at
+   * first sight, since a published assessment percentage does not move.
+   */
+  availableWeightage?: number;
 };
 
 /**
@@ -255,6 +299,14 @@ export type Contribution = {
  * `skipped` is the safe default for the last row. A student who cleared localStorage has
  * no `prevMark`, and adding on top of an existing contribution would count them twice;
  * declining to update leaves their first value in place, which is stale but not wrong.
+ *
+ * Overall contributions (server ingest) follow milestones instead of freezing at first
+ * sight: nothing is stored below 60% published weightage, the first total at ≥60% is
+ * the frozen "class 60" snapshot, and at final weightage it is replaced by the "class
+ * 100" total. The replacement needs no claim — overall marks are ceiled integers, so
+ * the previous value is recovered from the token itself (`recoverOverallMark`). An
+ * explicit matching `prevMark` still replaces at any weightage (legacy client path).
+ * Per-assessment contributions freeze at first sight at every weightage.
  *
  * ## Reconciling the old scheme (`reconciled`)
  *
@@ -290,6 +342,15 @@ export async function recordContribution(
     return "rejected";
   }
 
+  // Serialize writers for this class inside the caller's transaction. The
+  // accumulator update below is read-compute-write; without a lock two
+  // concurrent syncs for the same class can both read the same accumulator
+  // and silently overwrite each other (and a token check can race the same
+  // way). An advisory xact lock also covers the not-yet-existing-row case
+  // that `SELECT … FOR UPDATE` cannot. Hash collisions only ever cause
+  // brief false contention, never incorrectness.
+  await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [c.classId]);
+
   const isOverall = c.scope === "overall";
   const assessmentKey = isOverall
     ? OVERALL_KEY
@@ -302,10 +363,36 @@ export async function recordContribution(
   );
   const token = rows[0]?.value_token as string | undefined;
 
+  let prevToRemove: number | null = null;
   if (token) {
-    const prev = c.prevMark;
-    if (prev == null || !Number.isFinite(prev)) return "skipped";
-    if (valueToken(prev) !== token) return "skipped";
+    if (isOverall) {
+      const isFinal =
+        c.availableWeightage != null && c.availableWeightage >= OVERALL_FINAL_WEIGHTAGE_MIN;
+      if (isFinal) {
+        // Class-100 milestone: replace the class-60 snapshot with the final total.
+        const recovered = recoverOverallMark(token);
+        if (recovered === null || recovered === c.mark) return "skipped";
+        prevToRemove = recovered;
+      } else if (
+        c.prevMark != null &&
+        Number.isFinite(c.prevMark) &&
+        valueToken(c.prevMark) === token
+      ) {
+        // Explicit matching claim (legacy client path): replace as before.
+        prevToRemove = c.prevMark;
+      } else {
+        // Class-60 snapshot already stored and this is not the final total:
+        // freeze it. Refreshing within the semester would churn the
+        // accumulator on every sync for a renormalised value that is only
+        // superseded by the final one.
+        return "skipped";
+      }
+    } else {
+      const prev = c.prevMark;
+      if (prev == null || !Number.isFinite(prev)) return "skipped";
+      if (valueToken(prev) !== token) return "skipped";
+      prevToRemove = prev;
+    }
   }
 
   // No token: either a genuinely new contributor, or a student whose contribution
@@ -349,7 +436,7 @@ export async function recordContribution(
       }
     : ZERO;
 
-  if (token) acc = removeFrom(acc, c.prevMark as number);
+  if (token) acc = removeFrom(acc, prevToRemove as number);
   else if (reconciled) acc = removeFrom(acc, c.prevMark as number);
   acc = addTo(acc, c.mark);
 
