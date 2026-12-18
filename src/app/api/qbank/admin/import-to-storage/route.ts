@@ -9,10 +9,18 @@ import { publicErrorMessage } from "@/lib/publicError";
 export const dynamic = 'force-dynamic';
 
 function getDirectDownloadUrl(url: string): string {
-  if (url.includes('drive.google.com')) {
-    const fileIdMatch = url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-    if (fileIdMatch && fileIdMatch[1]) {
-      return `https://docs.google.com/uc?export=download&id=${fileIdMatch[1]}`;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return url;
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (host === 'drive.google.com' || host.endsWith('.drive.google.com')) {
+    const pathMatch = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+    const id = pathMatch?.[1] ?? parsed.searchParams.get('id');
+    if (id && /^[a-zA-Z0-9_-]+$/.test(id)) {
+      return `https://docs.google.com/uc?export=download&id=${id}`;
     }
   }
   return url;

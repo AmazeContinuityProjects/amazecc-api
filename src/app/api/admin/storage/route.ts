@@ -18,17 +18,15 @@ export async function GET(req: Request) {
     );
 
     // Classification utility
+    const REMOTE_HOSTS = ['drive.google.com', 'docs.google.com', 'onedrive.live.com', 'live.com', 'dropbox.com', 'sharepoint.com'];
     const isRemoteUrl = (url: string) => {
       if (!url || url === 'DIRECT_JSON') return false;
-      const lowerUrl = url.toLowerCase();
-      return (
-        lowerUrl.includes('drive.google') ||
-        lowerUrl.includes('onedrive') ||
-        lowerUrl.includes('dropbox') ||
-        lowerUrl.includes('sharepoint') ||
-        lowerUrl.includes('live.com') ||
-        lowerUrl.includes('docs.google')
-      );
+      try {
+        const host = new URL(url).hostname.toLowerCase();
+        return REMOTE_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+      } catch {
+        return false;
+      }
     };
 
     const r2Papers = allPapers.filter((p: Record<string, unknown>) => !isRemoteUrl(p.file_url as string) && (p.file_url as string) !== 'DIRECT_JSON');
