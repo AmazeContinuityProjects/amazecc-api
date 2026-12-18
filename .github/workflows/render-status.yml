@@ -1,0 +1,60 @@
+name: Render Deployment Status
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  render-status:
+    name: Track Render Deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Poll Render deploy for commit
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: srv-dbpu1egu01pc73980or0
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          if [ -z "$RENDER_API_KEY" ]; then
+            echo "::error::RENDER_API_KEY secret is not configured in GitHub repository settings."
+            exit 1
+          fi
+
+          echo "Waiting for Render deploy of commit $COMMIT_SHA on service $RENDER_SERVICE_ID..."
+          for attempt in $(seq 1 60); do
+            RESP=$(curl -fsSL -H "Authorization: Bearer $RENDER_API_KEY" \
+              "https://api.render.com/v1/services/$RENDER_SERVICE_ID/deploys?limit=10")
+
+            STATUS=$(node -e '
+              const data = JSON.parse(process.argv[1]);
+              const sha = process.argv[2];
+              const hit = data.find(d => (d.deploy?.commit?.id || d.commit?.id) === sha);
+              if (!hit) { console.log("pending_lookup"); process.exit(0); }
+              const s = hit.deploy?.status || hit.status || "unknown";
+              const id = hit.deploy?.id || hit.id || "";
+              console.log(s + " " + id);
+            ' "$RESP" "$COMMIT_SHA")
+
+            STATE=$(echo "$STATUS" | awk '{print $1}')
+            DEPLOY_ID=$(echo "$STATUS" | awk '{print $2}')
+            echo "[$attempt/60] Render deploy status: $STATE ${DEPLOY_ID:+($DEPLOY_ID)}"
+
+            case "$STATE" in
+              live)
+                echo "Render deployment succeeded and is live!"
+                exit 0
+                ;;
+              build_failed|update_failed|canceled|deactivated)
+                echo "::error::Render deployment failed with status: $STATE ($DEPLOY_ID)"
+                exit 1
+                ;;
+              *)
+                sleep 10
+                ;;
+            esac
+          done
+
+          echo "::error::Timed out waiting for Render deploy of $COMMIT_SHA"
+          exit 1
