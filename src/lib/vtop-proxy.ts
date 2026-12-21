@@ -1,6 +1,6 @@
 import type { AxiosInstance } from "axios";
 import { URLSearchParams } from "url";
-import * as cheerio from "cheerio";
+import { attr, loadHtml, select, text } from "@/lib/html/parsec";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { parseVtopHtml } from "@/lib/parsers/auto-parse";
 
@@ -69,24 +69,25 @@ async function runSemesterProxy(
   creds: ProxyCreds
 ): Promise<Record<string, unknown>> {
   const initResp = await post(client, initUrl, creds);
-  const $ = cheerio.load(initResp);
+  const doc = loadHtml(initResp);
 
   let semFieldName = "semesterSubId";
-  $("select").each((_, el) => {
-    const name = $(el).attr("name") || $(el).attr("id") || "";
+  for (const el of select(doc, "select")) {
+    const name = attr(el, "name") || attr(el, "id") || "";
     let hasSem = false;
-    $(el).find("option").each((__, o) => {
-      const t = $(o).text().trim().toLowerCase();
+    for (const o of select(el, "option")) {
+      const t = text(o).toLowerCase();
       if (t.includes("sem") || t.includes("fall") || t.includes("winter") || t.includes("summer")) hasSem = true;
-    });
+    }
     if (hasSem && name) semFieldName = name;
-  });
+  }
 
   const options: { value: string; text: string }[] = [];
-  $(`select[name="${semFieldName}"] option, select[id="${semFieldName}"] option`).each((_, el) => {
-    const v = $(el).attr("value");
-    if (v && v !== "null" && v !== "") options.push({ value: v, text: $(el).text().trim() });
-  });
+  for (const el of select(doc, `select[name="${semFieldName}"] option, select[id="${semFieldName}"] option`)) {
+    // cheerio's attr("value") mimics the DOM: an option without a value attribute is worth its text.
+    const v = attr(el, "value") ?? el.textContent;
+    if (v && v !== "null" && v !== "") options.push({ value: v, text: text(el) });
+  }
 
   const semesters: Record<string, unknown> = {};
   for (const opt of options) {

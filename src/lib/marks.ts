@@ -1,5 +1,5 @@
 import VTOPClient from "@/lib/clients/VTOPClient";
-import * as cheerio from "cheerio";
+import { loadHtml, select } from "@/lib/html/parsec";
 import { URLSearchParams } from "url";
 import { CourseItem, CGPA } from "@/types/data/marks";
 import { parseMarksHtml } from "@/lib/marksParse";
@@ -99,19 +99,19 @@ export async function getMarks(cookies: string[] | string, authorizedID: string,
             }
         );
 
-        const $$$$ = cheerio.load(creditsRes.data);
+        const creditsDoc = loadHtml(creditsRes.data);
         const cgpa: CGPA = {};
 
-        $$$$(".list-group-item").each((_, el) => {
-            const label = $$$$("span.card-title", el).text().trim();
-            const value = $$$$("span.fontcolor3 span", el).text().trim();
+        for (const el of select(creditsDoc, ".list-group-item")) {
+            const label = select(el, "span.card-title").map((n) => n.textContent).join("").trim();
+            const value = select(el, "span.fontcolor3 span").map((n) => n.textContent).join("").trim();
 
             if (label.includes("Total Credits Required")) cgpa.creditsRequired = value;
             else if (label.includes("Earned Credits")) cgpa.creditsEarned = value;
             else if (label.includes("Current CGPA")) cgpa.cgpa = value;
             else if (label.includes("Non-graded Core Requirement"))
                 cgpa.nonGradedRequirement = value;
-        });
+        }
 
         return { courses, cgpa };
     } catch (err: unknown) {
