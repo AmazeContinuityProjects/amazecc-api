@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import { attr, loadHtml, selectFirst, text } from "@/lib/html/parsec";
 
 export interface FacultyInfoData {
   title: string;
@@ -6,12 +6,13 @@ export interface FacultyInfoData {
 }
 
 export function parseFacultyInfo(html: string): FacultyInfoData {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
+  const search = selectFirst(doc, "#searchEmployee");
   return {
-    title: $("h3.box-title").first().text().trim(),
+    title: text(selectFirst(doc, "h3.box-title")),
     searchField: {
-      name: $("#searchEmployee").attr("name") || "searchEmployee",
-      placeholder: $("#searchEmployee").attr("placeholder") || "",
+      name: attr(search, "name") || "searchEmployee",
+      placeholder: attr(search, "placeholder") || "",
     },
   };
 }
