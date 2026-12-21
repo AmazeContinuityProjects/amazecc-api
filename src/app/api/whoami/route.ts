@@ -1,7 +1,7 @@
 import { NextResponse } from "@/hono/next-compat";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { URLSearchParams } from "url";
-import * as cheerio from "cheerio";
+import { loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
 import { parseStudentProfile } from "@/lib/parsers/student-profile";
 import { parseProctor } from "@/lib/parsers/proctor";
 import { parseHodDean } from "@/lib/parsers/hod-dean";
@@ -110,12 +110,12 @@ function cleanDayboarder(data: ReturnType<typeof parseDayboarder>) {
 }
 
 function cleanEptSchedule(html: string) {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
   const parsed = cleanParsedPage(parseVtopHtml(html));
-  const title = clean(parsed.title) || clean($("h3.box-title, .box-title, h2, h3, strong").first().text());
+  const title = clean(parsed.title) || clean(text(selectFirst(doc, "h3.box-title, .box-title, h2, h3, strong")));
   const candidates = [
-    ...$(".alert, .callout, .text-info, .text-warning, .text-danger, .text-success, .box-body").map((_, el) => $(el).text()).get(),
-    ...$("p, span, div, td, b").map((_, el) => $(el).text()).get(),
+    ...select(doc, ".alert, .callout, .text-info, .text-warning, .text-danger, .text-success, .box-body").map((el) => text(el)),
+    ...select(doc, "p, span, div, td, b").map((el) => text(el)),
   ];
   let status: string | undefined;
   for (const raw of candidates) {
