@@ -2,12 +2,10 @@ packages:
   - .
 strictDepBuilds: false
 allowBuilds:
-  canvas: true
   esbuild: true
   unrs-resolver: true
   workerd: true
 onlyBuiltDependencies:
-  - canvas
   - esbuild
   - unrs-resolver
   - workerd
