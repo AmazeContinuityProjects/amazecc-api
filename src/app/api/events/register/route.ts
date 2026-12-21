@@ -35,7 +35,7 @@
  */
 
 import { NextResponse } from "@/hono/next-compat";
-import * as cheerio from "cheerio";
+import { attr, loadHtml, select, selectFirst } from "@/lib/html/parsec";
 import { vitFetch } from "@/lib/vitFetch";
 import { getEventHubCookie } from "@/lib/eventHubAuth";
 import { eventHubUrl } from "@/lib/upstreamUrl";
@@ -80,12 +80,12 @@ export async function POST(req: Request) {
         });
 
         const html = await previewRes.text();
-        const $ = cheerio.load(html);
+        const doc = loadHtml(html);
 
         // A login form here means the session was rejected, not that the
         // password is wrong. An expired cached session still builds a valid
         // `Cookie` header, so it gets this far and only then fails.
-        if ($('form[action="/EventHub/mainDashboard"]').length > 0) {
+        if (selectFirst(doc, 'form[action="/EventHub/mainDashboard"]')) {
             const expired = Boolean(jsessionid);
             return NextResponse.json(
                 {
@@ -99,21 +99,26 @@ export async function POST(req: Request) {
             );
         }
 
-        // Check if Already Registered (the Register button disappears)
-        const registerButton = $('form[method="POST"] button[formaction="/EventHub/registerEvent"], form[method="POST"] button:contains("Register")');
+        // Check if Already Registered (the Register button disappears).
+        // `:contains()` is a jQuery extension Parsec does not parse, so the
+        // Register-labelled buttons are matched on their text instead.
+        const registerButton = [
+            ...select(doc, 'form[method="POST"] button[formaction="/EventHub/registerEvent"]'),
+            ...select(doc, 'form[method="POST"] button').filter((button) => button.textContent.includes("Register")),
+        ];
         if (registerButton.length === 0) {
              return NextResponse.json({ status: "already_registered", message: "You have already registered for this event, or registrations are closed." }, { status: 200 });
         }
 
         // Step 3: Extract ALL hidden tokens from the form
         const registerParams = new URLSearchParams();
-        $('form[method="POST"] input').each((_, el) => {
-            const name = $(el).attr('name');
-            const value = $(el).val()?.toString() || '';
+        for (const el of select(doc, 'form[method="POST"] input')) {
+            const name = attr(el, 'name');
+            const value = attr(el, 'value') || '';
             if (name) {
                 registerParams.append(name, value);
             }
-        });
+        }
 
         // Add the button's payload (id=eid)
         registerParams.append('id', String(eid));
@@ -156,15 +161,15 @@ export async function POST(req: Request) {
                 });
                 
                 const tcHtml = await tcRes.text();
-                const $tc = cheerio.load(tcHtml);
-                const tcFormAction = $tc('form').attr('action');
+                const tcDoc = loadHtml(tcHtml);
+                const tcFormAction = attr(selectFirst(tcDoc, 'form'), 'action');
                 
                 if (tcFormAction && tcFormAction.includes('doPtmPayment')) {
                     const payData = new URLSearchParams();
-                    $tc('form input').each((_, el) => {
-                        const name = $tc(el).attr('name');
-                        if (name) payData.append(name, $tc(el).val()?.toString() || '');
-                    });
+                    for (const el of select(tcDoc, 'form input')) {
+                        const name = attr(el, 'name');
+                        if (name) payData.append(name, attr(el, 'value') || '');
+                    }
                     
                     // Emulate checking the T&C checkbox
                     if (!payData.has('checkbox')) payData.append('checkbox', 'on');
@@ -218,9 +223,9 @@ export async function POST(req: Request) {
             const bodyLower = bodyText.toLowerCase();
             
             // Look for any external form or known payment keywords
-            const $body = cheerio.load(bodyText);
-            const externalForms = $body('form').filter((_, el) => {
-                const action = $body(el).attr('action') || '';
+            const bodyDoc = loadHtml(bodyText);
+            const externalForms = select(bodyDoc, 'form').filter((el) => {
+                const action = attr(el, 'action') || '';
                 return action.startsWith('http') && !action.includes('eventhubcc.vit.ac.in');
             });
 
