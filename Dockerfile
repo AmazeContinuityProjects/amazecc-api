@@ -44,7 +44,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
-RUN pnpm run build
+# Typecheck gate for the Hono server (the Next build is no longer the entry).
+RUN npx tsc --noEmit
 
 # --------------------------------------------------------------- runner ------
 FROM node:${NODE_VERSION} AS runner
@@ -76,37 +77,30 @@ RUN apt-get update \
 
 # --chown on COPY instead of a recursive `chown -R /app`, which took 151s over
 # the pnpm store.
-COPY --chown=node:node --from=deps    /app/node_modules   ./node_modules
-COPY --chown=node:node --from=builder /app/.next          ./.next
-COPY --chown=node:node --from=builder /app/public         ./public
-COPY --chown=node:node --from=builder /app/next.config.ts ./next.config.ts
-COPY --chown=node:node --from=builder /app/package.json   ./package.json
+COPY --chown=node:node --from=deps    /app/node_modules ./node_modules
+COPY --chown=node:node --from=builder /app/package.json ./package.json
+# tsx reads the `@/*` path alias from tsconfig at runtime.
+COPY --chown=node:node --from=builder /app/tsconfig.json ./tsconfig.json
 
 # GET /api/docs builds the OpenAPI document on the fly: swagger-jsdoc globs
 # ./src/app/api/**\/*.ts relative to the working directory and parses the JSDoc
 # blocks it finds. Without src/ present that glob matches nothing and the docs
 # page renders with zero endpoints, so the source has to ship in the image.
 COPY --chown=node:node --from=builder /app/src ./src
+# Slot vocabulary read at startup by src/lib/socialVocabulary.ts.
+COPY --chown=node:node --from=builder /app/config.json ./config.json
 
 # The platform injects the port via the PORT environment variable. The default
-# below only applies to a local `docker run` without `-e PORT`; the platform's
-# value always takes precedence at runtime because the CMD expands $PORT via
-# the shell (exec-form CMD cannot expand variables, so implicit reliance on
-# `next start`'s PORT handling is replaced with an explicit `-p` flag).
+# below only applies to a local `docker run` without `-e PORT`.
 ENV PORT=3000
 
-# Puts `next` on PATH so the platform's Start Command can be `next start`
-# (or `npm start`, which resolves the same binary via package.json).
-# NOTE: do NOT use `pnpm start` as the Start Command -- this stage
-# deliberately ships without pnpm (see above).
+# Puts `tsx` (and any other local binary) on PATH.
 ENV PATH="/app/node_modules/.bin:${PATH}"
 
 USER node
 
 EXPOSE 3000
 
-# Keep this in sync with the platform's Start Command setting: either leave
-# the platform Start Command empty (this CMD runs) or set it to `npm start`
-# / `next start`. Shell form is required so $PORT expands; `exec` preserves
-# signal handling for graceful shutdown.
-CMD ["sh", "-c", "echo \"Starting Next.js on 0.0.0.0:${PORT:-3000}\" && exec /app/node_modules/.bin/next start -H 0.0.0.0 -p \"${PORT:-3000}\""]
+# Hono server, started through tsx so TypeScript and the `@/*` path alias work
+# without a separate build artifact.
+CMD ["node", "--import", "tsx", "src/server.ts"]
