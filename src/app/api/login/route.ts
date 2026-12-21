@@ -1,11 +1,9 @@
-import { NextResponse } from "@/hono/next-compat";
+import { NextResponse, after } from "@/hono/next-compat";
 import type { AxiosResponse } from "axios";
 import { syncClubsBackground } from "@/lib/syncClubs";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { checkRateLimit, rateLimitResponse, getClientIp } from "@/lib/rateLimit";
 
-import { getDbPool } from "@/lib/db";
-import { signClubToken } from "@/lib/clubAuth";
 import { getCaptcha } from "../login/captcha";
 import { solveCaptcha } from "../login/solveCaptcha";
 import { attr, loadHtml, selectFirst } from "@/lib/html/parsec";
@@ -49,7 +47,6 @@ import { attr, loadHtml, selectFirst } from "@/lib/html/parsec";
 
 const VTOP_PHASE_BUDGET_MS = 50_000;
 const VTOP_REQUEST_TIMEOUT_MS = 15_000;
-const DB_LOOKUP_BUDGET_MS = 5_000;
 
 class DeadlineError extends Error {}
 
@@ -158,43 +155,9 @@ export async function POST(req: Request) {
             authorizedID = username.toUpperCase();
         }
 
-        // Spawn background sync for VTOP Clubs so we always have the latest active list
-        syncClubsBackground(allCookies, new_csrf, authorizedID);
-
-        // Check if user is a club representative
-        let clubToken: string | undefined = undefined;
-        let clubRoles: Array<{ club_id: string; role: string }> = [];
-        try {
-            const pool = getDbPool();
-            const { rows } = await withDeadline(
-                pool.query(
-                    'SELECT club_id, role FROM club_representatives WHERE vtop_id = $1',
-                    [authorizedID]
-                ),
-                DB_LOOKUP_BUDGET_MS,
-                `club_representatives lookup exceeded ${DB_LOOKUP_BUDGET_MS}ms`
-            );
-            
-            if (rows.length > 0) {
-                // Deduplicate by club_id, prioritizing super-club-rep if duplicate rows exist
-                const roleMap = new Map<string, { club_id: string; role: string }>();
-                for (const r of rows) {
-                    if (!r.club_id) continue;
-                    const existing = roleMap.get(r.club_id);
-                    if (!existing || r.role === 'super-club-rep') {
-                        roleMap.set(r.club_id, r);
-                    }
-                }
-                const uniqueRoles = Array.from(roleMap.values());
-
-                // Issue a token containing all the clubs they represent. 
-                // The frontend can pass 'x-club-id' header to select the club context dynamically.
-                clubToken = signClubToken(authorizedID, uniqueRoles);
-                clubRoles = uniqueRoles;
-            }
-        } catch (dbErr) {
-            console.error("Failed to fetch club roles for login:", dbErr);
-        }
+        // Club data syncs after the response. Club identity and auth belong to
+        // Amaze ID, so login only establishes the VTOP session here.
+        after(() => syncClubsBackground(allCookies, new_csrf, authorizedID));
 
         return NextResponse.json({
             success: true,
@@ -202,8 +165,6 @@ export async function POST(req: Request) {
             cookies: allCookies,
             csrf: new_csrf,
             authorizedID,
-            clubToken, // Will be undefined if not a rep
-            clubRoles, // Provide the roles they have
         }, { status: 200 });
 
     } catch (err: unknown) {
