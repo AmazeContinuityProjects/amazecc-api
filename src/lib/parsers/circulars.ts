@@ -1,5 +1,5 @@
-import * as cheerio from "cheerio";
-import type { Element } from "domhandler";
+import { loadHtml, selectFirst, text } from "@/lib/html/parsec";
+import type { Node } from "parsec-web";
 
 export interface CircularItem {
   id?: string | null;
@@ -14,39 +14,38 @@ export interface CircularsData {
 }
 
 export function parseCirculars(html: string): CircularsData {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
   const result: CircularsData = {
-    title: $("h3").first().text().trim(),
+    title: text(selectFirst(doc, "h3")),
     circulars: [],
   };
 
-  function parseUl(ul: cheerio.Cheerio<Element>): CircularItem[] {
+  function parseUl(ul: Node): CircularItem[] {
     const items: CircularItem[] = [];
-    ul.children("li").each((_i: number, li: unknown) => {
-      const $li = $(li as Element);
-      const span = $li.children("span").first();
-      const link = $li.children("a").first();
-      const childUl = $li.children("ul");
+    for (const li of ul.children.filter((n) => n.localName === "li")) {
+      const span = li.children.find((n) => n.localName === "span");
+      const link = li.children.find((n) => n.localName === "a");
+      const childUl = li.children.find((n) => n.localName === "ul");
 
-      if (link.length) {
-        const onclick = link.attr("onclick") || "";
+      if (link) {
+        const onclick = link.getAttribute("onclick") || "";
         const idMatch = onclick.match(/viewCertificate\(['"]?([^'")\s]+)['"]?\)/);
         items.push({
           id: idMatch ? idMatch[1] : null,
-          title: link.text().trim(),
+          title: text(link),
         });
-      } else if (span.length) {
+      } else if (span) {
         items.push({
-          name: span.text().trim(),
-          children: childUl.length ? parseUl(childUl) : [],
+          name: text(span),
+          children: childUl ? parseUl(childUl) : [],
         });
       }
-    });
+    }
     return items;
   }
 
-  const tree = $("#tree1");
-  if (tree.length) {
+  const tree = selectFirst(doc, "#tree1");
+  if (tree) {
     result.circulars = parseUl(tree);
   }
 

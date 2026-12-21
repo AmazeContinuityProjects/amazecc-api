@@ -2,6 +2,7 @@ import VTOPClient from "@/lib/clients/VTOPClient";
 import * as cheerio from "cheerio";
 import { URLSearchParams } from "url";
 import type { AxiosInstance } from "axios";
+import { parseGradeHistoryHtml } from "@/lib/grades/parseGradeHistory";
 import { GradeItem, GradeResultsMap, GradeBreakdown } from "@/types/data/allgrades";
 
 async function batchAll<T, R>(items: T[], fn: (item: T) => Promise<R>, concurrency: number): Promise<R[]> {
@@ -149,44 +150,12 @@ export async function fetchAllGradesHistory(args: {
         }
       );
 
-      const $$ = cheerio.load(resGrades.data);
-      const rows = $$("table.table-bordered tr").slice(2);
+      const parsed = parseGradeHistoryHtml(resGrades.data);
+      if (!parsed) return null;
 
-      if (rows.length === 0) return null;
+      const detailed = await batchAll(parsed.grades, (g) => fetchGradeDetail(g, semId), 3);
 
-      let gpa: string | null = null;
-      const grades: GradeItem[] = [];
-
-      rows.each((_, row) => {
-        const cols = $$(row).find("td");
-
-        if ($$(row).attr("align") === "center") {
-          const txt = $$(row).text().trim();
-          const match = txt.match(/GPA\s*:\s*([\d.]+)/i);
-          if (match) gpa = match[1];
-          return;
-        }
-
-        if (cols.length < 11) return;
-
-        const btn = cols.eq(11).find('button[onclick^="javascript:getGradeViewDetails"]');
-        const onclick = btn.attr("onclick");
-        const courseId = onclick?.match(/getGradeViewDetails\('([^']+)'\)/)?.[1] || null;
-
-        grades.push({
-          slNo: cols.eq(0).text().trim(),
-          courseCode: cols.eq(1).text().trim(),
-          courseTitle: cols.eq(2).text().trim(),
-          courseType: cols.eq(3).text().trim(),
-          grandTotal: cols.eq(9).text().trim(),
-          grade: cols.eq(10).text().trim(),
-          courseId,
-        });
-      });
-
-      const detailed = await batchAll(grades, (g) => fetchGradeDetail(g, semId), 3);
-
-      return { gpa, grades: detailed };
+      return { gpa: parsed.gpa, grades: detailed };
     } catch (err) {
       console.warn(`Error fetching semester ${semId}:`, err);
       return null;

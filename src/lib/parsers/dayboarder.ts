@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import { attr, loadHtml, select, selectFirst, selectValue, text } from "@/lib/html/parsec";
 
 export interface DayboarderData {
   title: string;
@@ -6,43 +6,42 @@ export interface DayboarderData {
 }
 
 export function parseDayboarder(html: string): DayboarderData {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
   const result: DayboarderData = {
-    title: $("h3.box-title").first().text().trim(),
+    title: text(selectFirst(doc, "h3.box-title")),
     fields: {},
   };
 
   const fieldLabels: Record<string, string> = {};
-  $(".form-group").each((_, group) => {
-    const $group = $(group);
-    const label = $group.find("label").text().trim();
-    const input = $group.find("input, select").first();
-    const name = input.attr("name");
+  for (const group of select(doc, ".form-group")) {
+    const label = text(selectFirst(group, "label"));
+    const input = selectFirst(group, "input, select");
+    const name = attr(input, "name");
     if (name && label) fieldLabels[name] = label;
-  });
+  }
 
-  $("input, select").each((_, el) => {
-    const name = $(el).attr("name");
-    if (!name || name === "_csrf" || name === "authorizedID") return;
+  for (const el of select(doc, "input, select")) {
+    const name = attr(el, "name");
+    if (!name || name === "_csrf" || name === "authorizedID") continue;
     const label = fieldLabels[name] || name;
-    if (el.tagName.toLowerCase() === "select") {
+    if (el.localName === "select") {
       const options: { value: string; text: string; selected: boolean }[] = [];
-      $(el).find("option").each((_, opt) => {
+      for (const opt of select(el, "option")) {
         options.push({
-          value: $(opt).attr("value") || $(opt).text().trim(),
-          text: $(opt).text().trim(),
-          selected: $(opt).attr("selected") !== undefined,
+          value: attr(opt, "value") || text(opt),
+          text: text(opt),
+          selected: opt.hasAttribute("selected"),
         });
-      });
-      result.fields[name] = { type: "select", value: $(el).val() as string || "", label, options };
+      }
+      result.fields[name] = { type: "select", value: selectValue(el), label, options };
     } else {
       result.fields[name] = {
-        type: $(el).attr("type") || "text",
-        value: $(el).attr("value") || "",
+        type: attr(el, "type") || "text",
+        value: attr(el, "value") || "",
         label,
       };
     }
-  });
+  }
 
   return result;
 }

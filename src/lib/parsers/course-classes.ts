@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import { attr, loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
 
 export interface CourseClassOption {
   slNo: string;
@@ -27,40 +27,39 @@ const VIEW_PARAM_RE = /processViewStudentCourseDetail\(\s*'([^']+)'\s*,\s*'([^']
  * detail view - Sl.No is not a class number, Class Id is.
  */
 export function parseCourseClasses(html: string): CourseClassOption[] {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
   const classes: CourseClassOption[] = [];
 
-  $("table").each((_, table) => {
-    const $table = $(table);
-    $table.find("tr").each((_, row) => {
-      const cells = $(row).find("td");
-      if (cells.length < 8) return;
+  for (const table of select(doc, "table")) {
+    for (const row of select(table, "tr")) {
+      const cells = select(row, "td");
+      if (cells.length < 8) continue;
 
-      const view = $(row).find('button[onclick*="processViewStudentCourseDetail"]').first();
-      if (view.length === 0) return;
+      const view = selectFirst(row, 'button[onclick*="processViewStudentCourseDetail"]');
+      if (!view) continue;
 
-      const onclick = view.attr("onclick") || "";
+      const onclick = attr(view, "onclick") || "";
       const match = VIEW_PARAM_RE.exec(onclick);
-      if (!match) return;
+      if (!match) continue;
 
       const [, semSubId, erpId, classId] = match;
       classes.push({
-        slNo: $(cells[0]).text().trim(),
-        classGroup: $(cells[1]).text().trim(),
-        courseCode: $(cells[2]).text().trim(),
-        courseTitle: $(cells[3]).text().trim(),
-        courseType: $(cells[4]).text().trim(),
-        classId: $(cells[5]).text().trim() || classId,
-        slot: $(cells[6]).text().trim(),
-        faculty: $(cells[7]).text().trim(),
+        slNo: text(cells[0]),
+        classGroup: text(cells[1]),
+        courseCode: text(cells[2]),
+        courseTitle: text(cells[3]),
+        courseType: text(cells[4]),
+        classId: text(cells[5]) || classId,
+        slot: text(cells[6]),
+        faculty: text(cells[7]),
         viewParams: {
           semSubId,
           erpId,
           classId,
         },
       });
-    });
-  });
+    }
+  }
 
   return classes;
 }
