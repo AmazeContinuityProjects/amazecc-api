@@ -32,6 +32,8 @@ import { parseOdDetails } from "./od-details";
 import { parseTimetableHtml } from "../fetchTimeTable";
 import { parseAttendanceHtml } from "../parseAttendance";
 import { parseMarksHtml } from "../marksParse";
+import { parseSemesterOptions } from "../socialSemester";
+import { extractHeaderCells, parseTimetable } from "../socialTimetable";
 
 const FIXTURES = path.resolve(import.meta.dirname, "../../../tmp-vtop-inspect");
 const SNAPSHOTS = path.resolve(import.meta.dirname, "../../../../vtop-snapshots");
@@ -76,6 +78,9 @@ const CASES: Case[] = [
   { name: "marks/CH20252601", file: "marks__CH20252601.html", run: (h) => parseMarksHtml(h, {}) },
   { name: "marks/CH20252605", file: "marks__CH20252605.html", run: (h) => parseMarksHtml(h, {}) },
   { name: "marks/CH20262701", file: "marks__CH20262701.html", run: (h) => parseMarksHtml(h, {}) },
+  { name: "social-semester/options", file: "timetable-page__CH20262701.html", run: parseSemesterOptions },
+  { name: "social-timetable/header", file: "timetable-grid__CH20262701.html", run: extractHeaderCells },
+  { name: "social-timetable/parse", file: "timetable-grid__CH20262701.html", run: (h) => parseTimetable(h, "CH20262701") },
 ];
 
 function resolveFixture(file: string): string | null {

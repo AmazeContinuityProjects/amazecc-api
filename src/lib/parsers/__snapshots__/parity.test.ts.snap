@@ -5691,6 +5691,359 @@ exports[`parser parity (cheerio -> Parsec) > proctor [proctor.html] > proctor 1`
 }
 `;
 
+exports[`parser parity (cheerio -> Parsec) > social-semester/options [timetable-page__CH20262701.html] > social-semester/options 1`] = `
+[
+  {
+    "selected": false,
+    "text": "Fall Semester 2026-27",
+    "value": "CH20262701",
+  },
+  {
+    "selected": false,
+    "text": "Winter Semester 2025-26",
+    "value": "CH20252605",
+  },
+  {
+    "selected": false,
+    "text": "Fall Semester 2025-26",
+    "value": "CH20252601",
+  },
+]
+`;
+
+exports[`parser parity (cheerio -> Parsec) > social-timetable/header [timetable-grid__CH20262701.html] > social-timetable/header 1`] = `
+[
+  "Sl.No",
+  "Class Group",
+  "Course",
+  "L T P J C",
+  "Category",
+  "Course Option",
+  "Class Id",
+  "Slot/ Venue",
+  "Faculty Details",
+  "Registered / Updated Date & Time",
+  "Attendance Date/ Type",
+  "Status & Ref. No.",
+]
+`;
+
+exports[`parser parity (cheerio -> Parsec) > social-timetable/parse [timetable-grid__CH20262701.html] > social-timetable/parse 1`] = `
+{
+  "busyMap": {
+    "FRI:C1": {
+      "c": "BACSE106",
+      "t": "Operating Systems",
+      "v": "AB1-608",
+    },
+    "FRI:L55": {
+      "c": "BACSE106",
+      "t": "Operating Systems",
+      "v": "AB4-407",
+    },
+    "FRI:L56": {
+      "c": "BACSE106",
+      "t": "Operating Systems",
+      "v": "AB4-407",
+    },
+    "FRI:TA1": {
+      "c": "BAECE203",
+      "t": "Analog Electronics",
+      "v": "AB1-302",
+    },
+    "FRI:TDD1": {
+      "c": "BAMAT209",
+      "t": "Mathematical Foundations for Computation",
+      "v": "AB1-610",
+    },
+    "FRI:TF1": {
+      "c": "BACSE105",
+      "t": "Data Structures and Algorithms",
+      "v": "AB1-609",
+    },
+    "MON:A1": {
+      "c": "BAECE203",
+      "t": "Analog Electronics",
+      "v": "AB1-302",
+    },
+    "MON:D1": {
+      "c": "BAMAT209",
+      "t": "Mathematical Foundations for Computation",
+      "v": "AB1-610",
+    },
+    "MON:F1": {
+      "c": "BACSE105",
+      "t": "Data Structures and Algorithms",
+      "v": "AB1-609",
+    },
+    "MON:L31": {
+      "c": "BACSE102",
+      "t": "Problem Solving Using Java",
+      "v": "AB1-607B",
+    },
+    "MON:L32": {
+      "c": "BACSE102",
+      "t": "Problem Solving Using Java",
+      "v": "AB1-607B",
+    },
+    "MON:TB1": {
+      "c": "BASTS101",
+      "t": "Qualitative and Quantitative Skills Practice I",
+      "v": "AB1-308",
+    },
+    "MON:TG1": {
+      "c": "BAHUM251",
+      "t": "Indian Constitution",
+      "v": "AB3-606",
+    },
+    "THU:B1": {
+      "c": "BASTS101",
+      "t": "Qualitative and Quantitative Skills Practice I",
+      "v": "AB1-308",
+    },
+    "THU:D1": {
+      "c": "BAMAT209",
+      "t": "Mathematical Foundations for Computation",
+      "v": "AB1-610",
+    },
+    "THU:G1": {
+      "c": "BAHUM251",
+      "t": "Indian Constitution",
+      "v": "AB3-606",
+    },
+    "THU:L23": {
+      "c": "BAECE203",
+      "t": "Analog Electronics",
+      "v": "AB1-307A",
+    },
+    "THU:L24": {
+      "c": "BAECE203",
+      "t": "Analog Electronics",
+      "v": "AB1-307A",
+    },
+    "THU:TE1": {
+      "c": "BAGER101",
+      "t": "German Level I",
+      "v": "AB1-302",
+    },
+    "TUE:B1": {
+      "c": "BASTS101",
+      "t": "Qualitative and Quantitative Skills Practice I",
+      "v": "AB1-308",
+    },
+    "TUE:G1": {
+      "c": "BAHUM251",
+      "t": "Indian Constitution",
+      "v": "AB3-606",
+    },
+    "TUE:L11": {
+      "c": "BACSE105",
+      "t": "Data Structures and Algorithms",
+      "v": "AB1-607B",
+    },
+    "TUE:L12": {
+      "c": "BACSE105",
+      "t": "Data Structures and Algorithms",
+      "v": "AB1-607B",
+    },
+    "TUE:L37": {
+      "c": "BACSE102",
+      "t": "Problem Solving Using Java",
+      "v": "AB1-607B",
+    },
+    "TUE:L38": {
+      "c": "BACSE102",
+      "t": "Problem Solving Using Java",
+      "v": "AB1-607B",
+    },
+    "TUE:TC1": {
+      "c": "BACSE106",
+      "t": "Operating Systems",
+      "v": "AB1-608",
+    },
+    "WED:A1": {
+      "c": "BAECE203",
+      "t": "Analog Electronics",
+      "v": "AB1-302",
+    },
+    "WED:C1": {
+      "c": "BACSE106",
+      "t": "Operating Systems",
+      "v": "AB1-608",
+    },
+    "WED:F1": {
+      "c": "BACSE105",
+      "t": "Data Structures and Algorithms",
+      "v": "AB1-609",
+    },
+    "WED:L43": {
+      "c": "BAGER101",
+      "t": "German Level I",
+      "v": "AB1-404B",
+    },
+    "WED:L44": {
+      "c": "BAGER101",
+      "t": "German Level I",
+      "v": "AB1-404B",
+    },
+    "WED:TD1": {
+      "c": "BAMAT209",
+      "t": "Mathematical Foundations for Computation",
+      "v": "AB1-610",
+    },
+  },
+  "classIdSamples": [
+    "CH2026270102069",
+    "CH2026270102407",
+    "CH2026270102460",
+    "CH2026270102163",
+    "CH2026270102167",
+    "CH2026270102001",
+    "CH2026270102015",
+    "CH2026270101766",
+    "CH2026270101767",
+    "CH2026270100946",
+    "CH2026270100228",
+    "CH2026270100046",
+    "CH2026270105419",
+  ],
+  "courses": [
+    {
+      "category": "University Core Courses",
+      "classId": "CH2026270102069",
+      "code": "BACSE102",
+      "componentType": "Lab Only",
+      "faculty": "SHEENA CHRISTABEL PRAVIN - SENSE",
+      "ltpjc": "0 0 4 0 2.0",
+      "title": "Problem Solving Using Java",
+      "venue": "AB1-607B",
+    },
+    {
+      "category": "Programme Core Courses",
+      "classId": "CH2026270102407",
+      "code": "BACSE105",
+      "componentType": "Embedded Theory",
+      "faculty": "MERCY RAJASELVI BEAULAH P - SCOPE",
+      "ltpjc": "3 0 0 0 3.0",
+      "title": "Data Structures and Algorithms",
+      "venue": "AB1-609",
+    },
+    {
+      "category": "Programme Core Courses",
+      "classId": "CH2026270102460",
+      "code": "BACSE105",
+      "componentType": "Embedded Lab",
+      "faculty": "MERCY RAJASELVI BEAULAH P - SCOPE",
+      "ltpjc": "0 0 2 0 1.0",
+      "title": "Data Structures and Algorithms",
+      "venue": "AB1-607B",
+    },
+    {
+      "category": "Concentration (CON Basket)",
+      "classId": "CH2026270102163",
+      "code": "BACSE106",
+      "componentType": "Embedded Theory",
+      "faculty": "KARTHIK R - CPS",
+      "ltpjc": "3 0 0 0 3.0",
+      "title": "Operating Systems",
+      "venue": "AB1-608",
+    },
+    {
+      "category": "Concentration (CON Basket)",
+      "classId": "CH2026270102167",
+      "code": "BACSE106",
+      "componentType": "Embedded Lab",
+      "faculty": "KARTHIK R - CPS",
+      "ltpjc": "0 0 2 0 1.0",
+      "title": "Operating Systems",
+      "venue": "AB4-407",
+    },
+    {
+      "category": "Programme Core Courses",
+      "classId": "CH2026270102001",
+      "code": "BAECE203",
+      "componentType": "Embedded Theory",
+      "faculty": "BINDU B - CNVD",
+      "ltpjc": "3 0 0 0 3.0",
+      "title": "Analog Electronics",
+      "venue": "AB1-302",
+    },
+    {
+      "category": "Programme Core Courses",
+      "classId": "CH2026270102015",
+      "code": "BAECE203",
+      "componentType": "Embedded Lab",
+      "faculty": "BINDU B - CNVD",
+      "ltpjc": "0 0 2 0 1.0",
+      "title": "Analog Electronics",
+      "venue": "AB1-307A",
+    },
+    {
+      "category": "University Core Courses (LANGUAGE Basket)",
+      "classId": "CH2026270101766",
+      "code": "BAGER101",
+      "componentType": "Embedded Theory",
+      "faculty": "SUGUMAR G - SSL",
+      "ltpjc": "1 0 0 0 1.0",
+      "title": "German Level I",
+      "venue": "AB1-302",
+    },
+    {
+      "category": "University Core Courses (LANGUAGE Basket)",
+      "classId": "CH2026270101767",
+      "code": "BAGER101",
+      "componentType": "Embedded Lab",
+      "faculty": "SUGUMAR G - SSL",
+      "ltpjc": "0 0 2 0 1.0",
+      "title": "German Level I",
+      "venue": "AB1-404B",
+    },
+    {
+      "category": "University Core Courses (GENERAL Basket)",
+      "classId": "CH2026270100946",
+      "code": "BAHUM251",
+      "componentType": "Theory Only",
+      "faculty": "ARUN KUMAR G - SSL",
+      "ltpjc": "3 0 0 0 3.0",
+      "title": "Indian Constitution",
+      "venue": "AB3-606",
+    },
+    {
+      "category": "University Core Courses (GENERAL Basket) Programme Core Courses",
+      "classId": "CH2026270100228",
+      "code": "BAMAT209",
+      "componentType": "Theory Only",
+      "faculty": "NATHIYA N - SAS",
+      "ltpjc": "3 1 0 0 4.0",
+      "title": "Mathematical Foundations for Computation",
+      "venue": "AB1-610",
+    },
+    {
+      "category": "University Core Courses",
+      "classId": "CH2026270100046",
+      "code": "BASTS101",
+      "componentType": "Soft Skill",
+      "faculty": "SIXPHRASE(APT) - ACAD",
+      "ltpjc": "3 0 0 0 1.0",
+      "title": "Qualitative and Quantitative Skills Practice I",
+      "venue": "AB1-308",
+    },
+    {
+      "category": "Open Elective Courses",
+      "classId": "CH2026270105419",
+      "code": "ACFOC309",
+      "componentType": "Online Course",
+      "faculty": "VIJAYAKUMAR P - SENSE",
+      "ltpjc": "0 0 0 0 4.0",
+      "title": "Sustainable Transportation Systems",
+      "venue": "NIL",
+    },
+  ],
+  "invalidKeys": [],
+  "semesterMismatch": false,
+}
+`;
+
 exports[`parser parity (cheerio -> Parsec) > student-profile [student-profile.html] > student-profile 1`] = `
 {
   "aadharNumber": "0",
