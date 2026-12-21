@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import { loadHtml, select, selectFirst } from "@/lib/html/parsec";
 import { isValidKey, slotTime, TOTAL_SLOTS, SLOTMAP_VERSION, daysForSlot } from "./socialVocabulary";
 import type { BusyEntry, BusyMap, SocialCourse } from "./socialTypes";
 
@@ -77,15 +77,12 @@ export function resolveColumns(headerCells: string[]): Record<string, number> {
 
 /** First `<tr>` of the table: its cells are the header. */
 export function extractHeaderCells(html: string): string[] {
-  const $ = cheerio.load(html);
-  const cells: string[] = [];
-  $("table.table")
-    .first()
-    .find("thead th, tr:first-child th, tr:first-child td")
-    .each((_, el) => {
-      cells.push($(el).text().replace(/\s+/g, " ").trim());
-    });
-  return cells;
+  const doc = loadHtml(html);
+  const table = selectFirst(doc, "table.table");
+  if (!table) return [];
+  return select(table, "thead th, tr:first-child th, tr:first-child td").map((el) =>
+    el.textContent.replace(/\s+/g, " ").trim()
+  );
 }
 
 /**
@@ -158,7 +155,7 @@ export class UnknownSlotError extends Error {
  * would look complete and be wrong, which is worse than a 400.
  */
 export function parseTimetable(html: string, semesterId: string): ParseResult {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
   const headerCells = extractHeaderCells(html);
   if (!headerCells.length) {
     throw new Error("Timetable table not found in the response");
@@ -171,21 +168,14 @@ export function parseTimetable(html: string, semesterId: string): ParseResult {
   const invalidKeys = new Set<string>();
   const classIdSamples: string[] = [];
 
-  $("table.table")
-    .first()
-    .find("tbody tr")
-    .each((_, tr) => {
-      const cells: string[] = [];
-      $(tr)
-        .find("td")
-        .each((__, td) => {
-          cells.push($(td).text().replace(/\s+/g, " ").trim());
-        });
-      if (!cells.length) return;
+  const table = selectFirst(doc, "table.table");
+  for (const tr of table ? select(table, "tbody tr") : []) {
+      const cells = select(tr, "td").map((td) => td.textContent.replace(/\s+/g, " ").trim());
+      if (!cells.length) continue;
 
       const courseRaw = cells[cols.course as number] ?? "";
       const slotRaw = cells[cols.slotVenue as number] ?? "";
-      if (!courseRaw && !slotRaw) return;
+      if (!courseRaw && !slotRaw) continue;
 
       const { code, title, componentType } = parseCourseCell(courseRaw);
       const { slots, venue } = splitSlotVenue(slotRaw);
@@ -225,7 +215,7 @@ export function parseTimetable(html: string, semesterId: string): ParseResult {
           busyMap[key] = entry;
         }
       }
-    });
+  }
 
   if (invalidKeys.size) {
     throw new UnknownSlotError(Array.from(invalidKeys));
