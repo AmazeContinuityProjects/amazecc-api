@@ -1,6 +1,6 @@
 import { CaptchaResult, CaptchaType } from "@/types/data/login";
 import VTOPClient from "@/lib/clients/VTOPClient";
-import * as cheerio from "cheerio";
+import { attr, loadHtml, select, selectFirst } from "@/lib/html/parsec";
 
 const MAX_RETRIES = 10;
 const DEADLINE_MS = 20_000;
@@ -26,10 +26,9 @@ export async function getCaptcha(): Promise<CaptchaResult> {
         try {
             const setupRes = await client.get("/vtop/prelogin/setup", { timeout: budget });
             const cookies: string[] = (setupRes.headers["set-cookie"] as unknown as string[]) || [];
-            const $ = cheerio.load(setupRes.data);
+            const setupDoc = loadHtml(setupRes.data);
 
-            const csrfValue = $("#stdForm input[name=_csrf]").val();
-            const csrf = Array.isArray(csrfValue) ? csrfValue[0] : csrfValue;
+            const csrf = attr(selectFirst(setupDoc, "#stdForm input[name=_csrf]"), "value");
 
             if (!csrf) {
                 lastError = "csrf token missing from /vtop/prelogin/setup";
@@ -54,10 +53,10 @@ export async function getCaptcha(): Promise<CaptchaResult> {
                 timeout: budget,
             });
 
-            const $$ = cheerio.load(loginPage.data);
+            const loginDoc = loadHtml(loginPage.data);
 
             const captchaType: CaptchaType =
-                $$('input#gResponse').length === 1 ? "GRECAPTCHA" : "DEFAULT";
+                select(loginDoc, "input#gResponse").length === 1 ? "GRECAPTCHA" : "DEFAULT";
 
             if (captchaType === "GRECAPTCHA") {
                 lastError = "VTOP served a reCAPTCHA challenge to this server IP";
@@ -65,7 +64,7 @@ export async function getCaptcha(): Promise<CaptchaResult> {
                 continue;
             }
 
-            const imgSrc = $$("#captchaBlock img").attr("src");
+            const imgSrc = attr(selectFirst(loginDoc, "#captchaBlock img"), "src");
             if (!imgSrc) {
                 lastError = "Captcha image source not found on /vtop/login";
                 await sleep(RETRY_DELAY_MS);
