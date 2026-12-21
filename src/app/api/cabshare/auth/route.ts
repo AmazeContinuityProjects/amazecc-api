@@ -15,9 +15,10 @@ export async function POST(req: Request) {
     try {
         const body = await req.json().catch(() => ({}));
         const { username, password, phone_number } = body;
+        const normalizedPhone = typeof phone_number === "string" ? phone_number.trim() : "";
 
-        if (!username || !password || !phone_number) {
-            return NextResponse.json({ success: false, error: "Missing required fields" }, { status: 400 });
+        if (!username || !password || !normalizedPhone) {
+            return NextResponse.json({ success: false, error: "Phone number is required to use cab-share" }, { status: 400 });
         }
 
         // 1. Authenticate with VTOP to verify identity
@@ -95,7 +96,7 @@ export async function POST(req: Request) {
             DO UPDATE SET name = EXCLUDED.name, phone_number = EXCLUDED.phone_number, updated_at = NOW()
             RETURNING user_id, name, phone_number, reg_number
         `;
-        const { rows } = await pool.query(upsertQuery, [name, phone_number, authorizedID]);
+        const { rows } = await pool.query(upsertQuery, [name, normalizedPhone, authorizedID]);
 
         return NextResponse.json({
             success: true,
