@@ -6,11 +6,20 @@
  * codebase used most, so parsers read the same way without a cheerio shim.
  */
 import { parse, type Document, type Node } from "parsec-web";
-
 export type Container = Document | Node;
 
 export function loadHtml(html: string): Document {
   return parse(html);
+}
+
+/**
+ * Parses on a worker thread in the Node build so large pages do not block the
+ * event loop. The WASM type surface does not declare parseAsync, so it is
+ * looked up at runtime (the Node build exports it) with a sync fallback.
+ */
+export async function parseHtmlAsync(html: string): Promise<Document> {
+  const mod = (await import("parsec-web")) as unknown as { parseAsync?: (h: string) => Promise<Document> };
+  return mod.parseAsync ? mod.parseAsync(html) : parse(html);
 }
 
 export function isElement(node: Node | undefined): node is Node {

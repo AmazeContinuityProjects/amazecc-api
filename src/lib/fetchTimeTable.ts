@@ -1,5 +1,5 @@
-import { collapse, loadHtml, select } from "@/lib/html/parsec";
-import type { Node } from "parsec-web";
+import { collapse, loadHtml, parseHtmlAsync, select } from "@/lib/html/parsec";
+import type { Document, Node } from "parsec-web";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { URLSearchParams } from "url";
 import { courseItem } from "@/types/data/attendance";
@@ -28,8 +28,7 @@ function componentType(courseCell: string): string {
 }
 
 /** Parse the /vtop/processViewTimeTable response course-info table. */
-export function parseTimetableHtml(html: string): courseItem[] {
-    const doc = loadHtml(html);
+function extractTimetable(doc: Document): courseItem[] {
     const courseInfo: courseItem[] = [];
     for (const table of select(doc, "table.table")) {
         for (const row of select(table, "tbody tr")) {
@@ -59,6 +58,16 @@ export function parseTimetableHtml(html: string): courseItem[] {
     return courseInfo;
 }
 
+/** Synchronous parse; used by tests and small fragments. */
+export function parseTimetableHtml(html: string): courseItem[] {
+    return extractTimetable(loadHtml(html));
+}
+
+/** Parses on a worker thread so a 200 KB timetable does not block the event loop. */
+export async function parseTimetableHtmlAsync(html: string): Promise<courseItem[]> {
+    return extractTimetable(await parseHtmlAsync(html));
+}
+
 export default async function fetchTimetable(cookieHeader: string | string[], authorizedID: string, csrf: string, semesterId: string): Promise<courseItem[]> {
     const client = VTOPClient();
     const ttRes = await client.post(
@@ -78,5 +87,5 @@ export default async function fetchTimetable(cookieHeader: string | string[], au
         }
     );
 
-    return parseTimetableHtml(ttRes.data);
+    return parseTimetableHtmlAsync(ttRes.data);
 }
