@@ -8,7 +8,7 @@ import { getDbPool } from "@/lib/db";
 import { signClubToken } from "@/lib/clubAuth";
 import { getCaptcha } from "../login/captcha";
 import { solveCaptcha } from "../login/solveCaptcha";
-import * as cheerio from "cheerio";
+import { attr, loadHtml, selectFirst } from "@/lib/html/parsec";
 
 
 
@@ -148,10 +148,11 @@ export async function POST(req: Request) {
             }, { status: 401 });
         }
 
-        const $ = cheerio.load(dashboardHtml);
-        const new_csrf: string = String($('input[name="_csrf"]').val() ?? "");
+        const dashboardDoc = loadHtml(dashboardHtml);
+        const new_csrf: string = String(attr(selectFirst(dashboardDoc, 'input[name="_csrf"]'), "value") ?? "");
         let authorizedID: string =
-            (String($('#authorizedID').val() ?? "") || String($('input[name="authorizedid"]').val() ?? ""));
+            String(attr(selectFirst(dashboardDoc, "#authorizedID"), "value") ?? "") ||
+            String(attr(selectFirst(dashboardDoc, 'input[name="authorizedid"]'), "value") ?? "");
 
         if (!authorizedID) {
             authorizedID = username.toUpperCase();
