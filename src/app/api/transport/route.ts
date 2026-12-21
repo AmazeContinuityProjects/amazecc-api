@@ -48,7 +48,7 @@
 
 import { NextResponse } from "@/hono/next-compat";
 import VTOPClient from "@/lib/clients/VTOPClient";
-import * as cheerio from "cheerio";
+import { attr, loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
 import { URLSearchParams } from "url";
 
 /**
@@ -125,25 +125,25 @@ export async function POST(req: Request) {
       return NextResponse.json({ hasRegistration: false, error: "Empty response from VTOP" }, { status: 200 });
     }
 
-    const $ = cheerio.load(html);
+    const doc = loadHtml(html);
 
-    const busRouteId = $("#busRouteId").val() as string || "";
+    const busRouteId = attr(selectFirst(doc, "#busRouteId"), "value") || "";
 
     const normalize = (s: string) => s.replace(/\s+/g, " ").trim();
 
     const tableRows: { label: string; value: string }[] = [];
-    $("table.table tr").each((_, row) => {
-      const tds = $(row).find("td");
+    for (const row of select(doc, "table.table tr")) {
+      const tds = select(row, "td");
       if (tds.length >= 2) {
         tableRows.push({
-          label: normalize($(tds[0]).text()),
-          value: normalize($(tds[1]).text()),
+          label: normalize(text(tds[0])),
+          value: normalize(text(tds[1])),
         });
       }
-    });
+    }
 
-    const qrCode = $('#qrAttendance img[src^="data:image"]').attr("src") || "";
-    const pageCsrf = $('input[name="_csrf"]').val() as string || csrf;
+    const qrCode = attr(selectFirst(doc, '#qrAttendance img[src^="data:image"]'), "src") || "";
+    const pageCsrf = attr(selectFirst(doc, 'input[name="_csrf"]'), "value") || csrf;
 
     const data: Record<string, string> = {};
     for (const row of tableRows) {

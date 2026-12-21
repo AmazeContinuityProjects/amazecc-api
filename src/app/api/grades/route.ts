@@ -1,6 +1,6 @@
 import { NextResponse } from "@/hono/next-compat";
 import VTOPClient from "@/lib/clients/VTOPClient";
-import * as cheerio from "cheerio";
+import { loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
 import { URLSearchParams } from "url";
 import { CGPA, CurriculumItem } from "@/types/data/grades";
 import { fetchAllGradesHistory } from "@/lib/grades/fetchAllGradesHistory";
@@ -103,65 +103,66 @@ export async function POST(req: Request) {
       }
     );
 
-    const $$ = cheerio.load(gradeRes.data);
+    const doc = loadHtml(gradeRes.data);
     const effectiveCourses: EffectiveCourse[] = [];
 
     const CREDITS_NUMERIC = /^\d+(?:\.\d+)?$/;
     const GRADE_LETTER = /^[SABCDEF]$/i;
 
-    $$("#fixedTableContainer table")
-      .eq(1)
-      .find("tr.tableContent")
-      .each((_, el) => {
-        const tds = $$(el).find("td");
-        const credits = $$(tds[4]).text().trim();
-        const grade = $$(tds[5]).text().trim();
-        if (!CREDITS_NUMERIC.test(credits) || !GRADE_LETTER.test(grade)) return;
+    const fixedTables = select(doc, "#fixedTableContainer table");
+    const effectiveTable = fixedTables[1];
+    if (effectiveTable) {
+      for (const el of select(effectiveTable, "tr.tableContent")) {
+        const tds = select(el, "td");
+        const credits = text(tds[4]);
+        const grade = text(tds[5]);
+        if (!CREDITS_NUMERIC.test(credits) || !GRADE_LETTER.test(grade)) continue;
 
         effectiveCourses.push({
-          courseCode: $$(tds[1]).text().trim(),
-          courseTitle: $$(tds[2]).text().trim(),
-          courseType: $$(tds[3]).text().trim(),
+          courseCode: text(tds[1]),
+          courseTitle: text(tds[2]),
+          courseType: text(tds[3]),
           creditsEarned: credits,
           grade,
-          examMonth: $$(tds[6]).text().trim(),
-          resultDeclared: $$(tds[7]).text().trim(),
-          distributionType: $$(tds[8]).text().trim(),
+          examMonth: text(tds[6]),
+          resultDeclared: text(tds[7]),
+          distributionType: text(tds[8]),
         });
-      });
+      }
+    }
 
     const curriculum: CurriculumItem[] = [];
 
-    $$("#fixedTableContainer table")
-      .eq(5)
-      .find("tr.tableContent")
-      .each((_, el) => {
-        const tds = $$(el).find("td");
+    const curriculumTable5 = fixedTables[5];
+    if (curriculumTable5) {
+      for (const el of select(curriculumTable5, "tr.tableContent")) {
+        const tds = select(el, "td");
         curriculum.push({
-          basketTitle: $$(tds[0]).text().trim(),
-          creditsRequired: $$(tds[1]).text().trim(),
-          creditsEarned: $$(tds[2]).text().trim(),
+          basketTitle: text(tds[0]),
+          creditsRequired: text(tds[1]),
+          creditsEarned: text(tds[2]),
         });
-      });
+      }
+    }
 
-    $$("#fixedTableContainer table")
-      .eq(6)
-      .find("tr.tableContent")
-      .each((_, el) => {
-        const tds = $$(el).find("td");
+    const curriculumTable6 = fixedTables[6];
+    if (curriculumTable6) {
+      for (const el of select(curriculumTable6, "tr.tableContent")) {
+        const tds = select(el, "td");
         curriculum.push({
-          basketTitle: $$(tds[0]).text().trim(),
-          creditsRequired: $$(tds[2]).text().trim(),
-          creditsEarned: $$(tds[3]).text().trim(),
+          basketTitle: text(tds[0]),
+          creditsRequired: text(tds[2]),
+          creditsEarned: text(tds[3]),
         });
-      });
+      }
+    }
 
     const cgpa: CGPA = {};
-    const cgpaRow = $$("table.table.table-hover.table-bordered tbody tr").first();
+    const cgpaRow = selectFirst(doc, "table.table.table-hover.table-bordered tbody tr");
 
-    if (cgpaRow.length) {
-      const tds = cgpaRow.find("td");
-      const cell = (i: number) => $$(tds[i]).text().trim();
+    if (cgpaRow) {
+      const tds = select(cgpaRow, "td");
+      const cell = (i: number) => text(tds[i]);
 
       const creditsRegistered = cell(0);
       const creditsEarned = cell(1);
