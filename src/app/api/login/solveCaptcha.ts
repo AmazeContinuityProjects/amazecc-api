@@ -1,11 +1,57 @@
 // utils/solveCaptchaClient.js
 import { bitmaps } from "./bitmaps";
-import { createCanvas, loadImage } from "canvas";
+import sharp from "sharp";
+import jpeg from "jpeg-js";
+import { PNG } from "pngjs";
 
 type Matrix = number[][];
 type Vector = number[];
 
-function getImageBlocks(pixelData: Uint8ClampedArray): Matrix[] {
+/**
+ * Which pixel decoder to use.
+ *
+ * "js" (default): jpeg-js/pngjs - pure JS, no native image pipeline, the
+ * lowest footprint. "sharp": libvips - bit-exact with libjpeg-turbo, useful
+ * as a live fallback if the JS decoder ever misreads a captcha format.
+ *
+ * Read per call from CAPTCHA_DECODER so a deployment can flip it by changing
+ * the env var and restarting, with no code change.
+ */
+function useSharpDecoder(): boolean {
+    return (process.env.CAPTCHA_DECODER || "js").toLowerCase() === "sharp";
+}
+
+async function decodePixels(base64: string): Promise<Uint8Array> {
+    const encoded = base64.replace(/^data:[^,]*,/, "");
+    const buffer = Buffer.from(encoded, "base64");
+
+    if (useSharpDecoder()) {
+        const { data } = await sharp(buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+        return data;
+    }
+
+    const mime = /^data:([^;,]+)/.exec(base64)?.[1] ?? "image/jpeg";
+    return mime.includes("png")
+        ? PNG.sync.read(buffer).data
+        : jpeg.decode(buffer, { useTArray: true }).data;
+}
+
+// Dense layer, flattened once at module load: the weights never change, and a
+// nested-array matrix multiply allocated a fresh result per character.
+const BIASES = Float32Array.from(bitmaps.biases as Vector);
+const OUT = BIASES.length;
+const WEIGHT_ROWS = bitmaps.weights as Matrix;
+const IN = WEIGHT_ROWS.length;
+const WEIGHTS = new Float32Array(IN * OUT);
+for (let i = 0; i < IN; i++) {
+    const row = WEIGHT_ROWS[i]!;
+    for (let j = 0; j < OUT; j++) WEIGHTS[i * OUT + j] = row[j] ?? 0;
+}
+
+const input = new Float32Array(IN);
+const logits = new Float32Array(OUT);
+
+function getImageBlocks(pixelData: Uint8Array | Uint8ClampedArray): Matrix[] {
     const saturate: Vector = new Array(pixelData.length / 4);
     for (let i = 0; i < pixelData.length; i += 4) {
         const r = pixelData[i]!, g = pixelData[i + 1]!, b = pixelData[i + 2]!;
@@ -46,57 +92,42 @@ function binarizeImage(charImg: Matrix): Matrix {
     return bits;
 }
 
-function flatten(matrix: Matrix): Vector {
-    return matrix.flat();
-}
-
-function matMul(a: Matrix, b: Matrix): Matrix {
-    const x = a.length, z = a[0]?.length ?? 0, y = b[0]?.length ?? 0;
-    const product = Array(x).fill(0).map(() => Array(y).fill(0));
-    for (let i = 0; i < x; i++) {
-        for (let j = 0; j < y; j++) {
-            for (let k = 0; k < z; k++) {
-                product[i]![j] += (a[i]![k] ?? 0) * (b[k]![j] ?? 0);
-            }
-        }
-    }
-    return product;
-}
-
-function matAdd(a: Vector, b: Vector): Vector {
-    return a.map((val, i) => val + (b[i] ?? 0));
-}
-
-function softmax(vec: Vector): Vector {
-    const exps = vec.map(x => Math.exp(x));
-    const sumExps = exps.reduce((a, b) => a + b);
-    return exps.map(e => e / sumExps);
-}
-
 export async function solveCaptcha(base64: string): Promise<string> {
     const LABEL_TEXT = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const img = await loadImage(base64);
 
-    const canvas = createCanvas(img.width, img.height);
-    const ctx = canvas.getContext("2d");
+    // Only the RGBA pixels are needed; the decoder is selected at runtime.
+    const pixels = await decodePixels(base64);
 
-    if(!ctx) throw new Error("Failed to get canvas context");
-    ctx.drawImage(img, 0, 0);
-
-    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const charBlocks = getImageBlocks(data);
+    const charBlocks = getImageBlocks(pixels);
 
     let result = "";
     for (const block of charBlocks) {
-        let inputVector: Matrix = binarizeImage(block);
-        inputVector = [flatten(inputVector)];
+        const flat = binarizeImage(block).flat();
 
-        const output: Matrix = matMul(inputVector, bitmaps.weights);
-        const logits: Vector = matAdd(output[0] ?? [], bitmaps.biases);
+        // logits = biases + flat . weights, in the same k-ascending order as
+        // the original matrix multiply so the result is numerically identical.
+        logits.set(BIASES);
+        for (let i = 0; i < IN; i++) {
+            const v = flat[i] ?? 0;
+            input[i] = v;
+            if (!v) continue;
+            const off = i * OUT;
+            for (let j = 0; j < OUT; j++) logits[j] += v * WEIGHTS[off + j];
+        }
 
-        const probabilities = softmax(logits);
-        const maxProbIndex = probabilities.indexOf(Math.max(...probabilities));
-        result += LABEL_TEXT[maxProbIndex];
+        let sum = 0;
+        for (let j = 0; j < OUT; j++) {
+            const e = Math.exp(logits[j]);
+            logits[j] = e;
+            sum += e;
+        }
+        let best = 0;
+        let bestP = -1;
+        for (let j = 0; j < OUT; j++) {
+            const p = logits[j] / sum;
+            if (p > bestP) { bestP = p; best = j; }
+        }
+        result += LABEL_TEXT[best];
     }
 
     return result;
