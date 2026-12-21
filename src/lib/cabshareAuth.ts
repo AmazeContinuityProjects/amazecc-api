@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { NextResponse } from 'next/server';
+import { NextResponse } from "@/hono/next-compat";
 import { getDbPool } from '@/lib/db';
 
 // Cab-share session tokens. Issued by /api/cabshare/auth after a VTOP login,

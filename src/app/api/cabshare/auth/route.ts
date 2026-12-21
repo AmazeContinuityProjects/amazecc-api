@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import type { AxiosResponse } from "axios";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { getCaptcha } from "../../login/captcha";
