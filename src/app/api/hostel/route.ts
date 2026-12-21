@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { hostel, leaveItem } from "@/types/data/hostel";
 import * as cheerio from "cheerio";

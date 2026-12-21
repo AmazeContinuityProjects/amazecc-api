@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from "@/hono/next-compat";
 import { getDbPool } from '@/lib/db';
 import webpush from 'web-push';
 import { requireAdminAuth } from '@/lib/auth';

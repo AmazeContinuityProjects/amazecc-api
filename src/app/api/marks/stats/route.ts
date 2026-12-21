@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import { getClientIp, checkRateLimit, rateLimitResponse } from "@/lib/rateLimit";
 import { getDbErrorStatus, getDbErrorMessage } from "@/lib/db";
 import { statsForClasses } from "@/lib/marksStats";

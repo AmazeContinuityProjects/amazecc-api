@@ -46,7 +46,7 @@
  *         description: Internal Server Error
  */
 
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import * as cheerio from "cheerio";
 import { URLSearchParams } from "url";

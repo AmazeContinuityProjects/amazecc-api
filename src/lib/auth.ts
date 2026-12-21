@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { NextResponse } from 'next/server';
+import { NextResponse } from "@/hono/next-compat";
 import { getDbPool } from '@/lib/db';
 import { SUPERADMIN_PERMISSIONS } from '@/lib/permissions';
 import { verifyAmazeSession } from '@/lib/amazeId';

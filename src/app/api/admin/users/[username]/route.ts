@@ -36,7 +36,7 @@
  *         description: Internal Server Error
  */
 
-import { NextResponse } from 'next/server';
+import { NextResponse } from "@/hono/next-compat";
 import { getDbPool } from '@/lib/db';
 import { requireAdminAuth } from '@/lib/auth';
 import { isValidPermission } from '@/lib/permissions';

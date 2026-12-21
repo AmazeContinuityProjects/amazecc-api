@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
+import type { NextRequest } from "@/hono/next-compat";
 
 export function proxy(request: NextRequest) {
   // Open API: any origin may call it. Auth travels in the Authorization header

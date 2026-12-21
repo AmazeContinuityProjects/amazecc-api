@@ -39,7 +39,7 @@
  *         description: Internal Server Error
  */
 
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { URLSearchParams } from "url";
 import { parseCoursePage } from "@/lib/parsers/course-page";

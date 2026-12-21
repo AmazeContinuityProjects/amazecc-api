@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import type { AxiosInstance } from "axios";
 import * as cheerio from "cheerio";
 import getVitolClient from "@/lib/clients/VitolClient";

@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { NextResponse } from 'next/server';
+import { NextResponse } from "@/hono/next-compat";
 
 function getSecret(): string {
     const secret = process.env.ADMIN_SECRET;

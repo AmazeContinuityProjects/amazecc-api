@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import { URLSearchParams } from "url";
 import * as cheerio from "cheerio";
 import VTOPClient from "@/lib/clients/VTOPClient";

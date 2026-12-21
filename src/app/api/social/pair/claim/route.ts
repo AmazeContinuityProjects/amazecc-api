@@ -17,7 +17,7 @@
  *       429: { description: Rate limited }
  */
 
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import { getDbPool } from "@/lib/db";
 import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rateLimit";
 import { identifyCaller, readBody } from "@/lib/socialCaller";

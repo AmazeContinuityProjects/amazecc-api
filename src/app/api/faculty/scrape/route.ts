@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse } from "@/hono/next-compat";
 import { getDbPool } from '@/lib/db';
 import * as cheerio from 'cheerio';
 import { vitUrl } from '@/lib/upstreamUrl';

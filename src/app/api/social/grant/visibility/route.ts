@@ -16,7 +16,7 @@
  *       404: { description: Grant not found }
  */
 
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rateLimit";
 import { identifyCaller, readBody } from "@/lib/socialCaller";
 import { getGrantById, isParticipant, setVisibility } from "@/lib/socialGrants";

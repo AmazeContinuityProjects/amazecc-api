@@ -1,4 +1,4 @@
-import { NextResponse, after } from "next/server";
+import { NextResponse, after } from "@/hono/next-compat";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { URLSearchParams } from "url";
 import fetchTimetable from "@/lib/fetchTimeTable.htmlparser2";

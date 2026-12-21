@@ -41,7 +41,7 @@
  *         description: Internal Server Error
  */
 
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import VTOPClient, { getVtopReferer } from "@/lib/clients/VTOPClient";
 import { URLSearchParams } from "url";
 import { formatVtopDateIST, parseBiometricList, type BiometricDay } from "@/lib/parsers/biometric";

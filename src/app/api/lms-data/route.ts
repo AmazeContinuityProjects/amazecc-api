@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import * as cheerio from "cheerio";
 import LMSClient from "@/lib/clients/LMSClient";
 

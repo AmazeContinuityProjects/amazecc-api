@@ -14,7 +14,7 @@
  *       404: { description: Nothing cached yet }
  */
 
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import { getDbPool } from "@/lib/db";
 
 export async function GET() {

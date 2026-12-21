@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse } from "@/hono/next-compat";
 import { getDbPool } from '@/lib/db';
 import { requireAdminAuth } from '@/lib/auth';
 import { s3 } from '@/lib/clients/s3';
