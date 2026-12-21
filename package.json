@@ -26,7 +26,7 @@
         "domhandler": "5.0.3",
         "domutils": "^4.0.2",
         "dotenv": "^17.4.2",
-        "fast-xml-parser": "^5.9.3",
+        "fast-xml-parser": "^5.12.1",
         "hono": "^5.0.3",
         "htmlparser2": "^12.0.0",
         "node-cron": "^4.2.1",
@@ -35,12 +35,12 @@
         "pg-hstore": "^2.3.4",
         "swagger-jsdoc": "^6.3.0",
         "tsx": "^4.23.16",
-        "undici": "7.29.1",
+        "undici": "7.30.1",
         "uuid": "^14.0.0",
         "web-push": "^3.6.7"
     },
     "devDependencies": {
-        "@types/node": "^20",
+        "@types/node": "^24",
         "@types/node-cron": "^3.0.11",
         "@types/pg": "^8.20.0",
         "@types/swagger-jsdoc": "^6.0.4",
@@ -50,5 +50,13 @@
         "typescript-eslint": "^8.76.0",
         "vitest": "^5.0.3",
         "wrangler": "^4.142.0"
+    },
+    "pnpm": {
+        "onlyBuiltDependencies": [
+            "canvas",
+            "esbuild",
+            "unrs-resolver",
+            "workerd"
+        ]
     }
 }
