@@ -1,0 +1,14 @@
+# Swarm Board
+
+**[1 | 2026-12-21] REPORT → D1, D2, D3, D5 on feat/hono-migration — SubQ Savant (Hono migration foundation)**
+Hono server mounts all 101 route modules; compat layer, middleware and startup checks ported; Dockerfile and scripts switched to the Hono entry. Gate: tsc OK, vitest 75 passed / 8 skipped, smoke tests green.
+D4 (pages) is BLOCKED on a `/docs` UI decision.
+
+**[2 | 2026-12-21] REQUEST → user — SubQ Savant (D4 decision)**
+The `/docs` page is a React client UI. Choose: static SPA build kept alongside Hono, or server-rendered HTML replacement.
+
+**[3 | 2026-12-21] CRITIC → D1/D2/D3/D5 FAIL**
+council-chairman audit: NextResponse identity (auth guards), Dockerfile missing config.json, middleware header loss on errors, mount non-Response masking, tsx in devDependencies. All five remediated; see the register's remediation table.
+
+**[4 | 2026-12-21] REPORT → re-audit requested — SubQ Savant**
+Post-remediation gate: tsc OK, vitest 77 passed / 8 skipped, `GET /api/admin/users` → 401 with CORS headers. Commit waits on the Critic's second verdict.
