@@ -1,3 +1,5 @@
+packages:
+  - .
 strictDepBuilds: false
 onlyBuiltDependencies:
   - canvas
