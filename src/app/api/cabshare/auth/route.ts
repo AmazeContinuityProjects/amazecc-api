@@ -4,7 +4,7 @@ import VTOPClient from "@/lib/clients/VTOPClient";
 import { getCaptcha } from "../../login/captcha";
 import { solveCaptcha } from "../../login/solveCaptcha";
 import { getDbPool } from "@/lib/db";
-import * as cheerio from "cheerio";
+import { attr, loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
 import { checkRateLimit, rateLimitResponse, getClientIp } from "@/lib/rateLimit";
 import { signCabshareToken } from "@/lib/cabshareAuth";
 
@@ -55,9 +55,9 @@ export async function POST(req: Request) {
             return NextResponse.json({ success: false, message: "Invalid Username / Password" }, { status: 401 });
         }
 
-        const $dash = cheerio.load(dashboardRes.data);
-        const new_csrf = $dash('input[name="_csrf"]').val() as string;
-        const authorizedID = $dash('#authorizedID').val() || $dash('input[name="authorizedid"]').val() || username.toUpperCase();
+        const dash = loadHtml(dashboardRes.data);
+        const new_csrf = attr(selectFirst(dash, 'input[name="_csrf"]'), "value") as string;
+        const authorizedID = attr(selectFirst(dash, "#authorizedID"), "value") || attr(selectFirst(dash, 'input[name="authorizedid"]'), "value") || username.toUpperCase();
 
         // 2. Fetch Profile to get Name
         const profileRes = await client.post(
@@ -72,17 +72,17 @@ export async function POST(req: Request) {
             }
         );
 
-        const $prof = cheerio.load(profileRes.data);
+        const prof = loadHtml(profileRes.data);
         let name = "";
-        $prof("table tr").each((_, row) => {
-            const cols = $prof(row).find("td");
+        for (const row of select(prof, "table tr")) {
+            const cols = select(row, "td");
             if (cols.length >= 2) {
-                const label = cols.eq(0).text().trim().toUpperCase();
+                const label = text(cols[0]).toUpperCase();
                 if (label.includes("STUDENT NAME")) {
-                    name = cols.eq(1).text().trim();
+                    name = text(cols[1]);
                 }
             }
-        });
+        }
 
         if (!name) name = "Student"; // Fallback
 
