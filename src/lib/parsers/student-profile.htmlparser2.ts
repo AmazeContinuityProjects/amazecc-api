@@ -1,3 +1,4 @@
+import { extractVtopRegisterNo } from "./student-profile";
 import { parseDocument } from "htmlparser2";
 import { selectAll, selectOne } from "css-select";
 import { textContent } from "domutils";
@@ -108,36 +109,7 @@ export function parseStudentProfile(html: string): StudentProfileData {
   const doc = parseDocument(html);
   const profile: StudentProfileData = {};
 
-  const regNoHeader = textOf(selectOne('label[for="no"]', doc) as Element | null);
-  if (regNoHeader && isRegistrationNumber(regNoHeader)) {
-    profile.registerNo = regNoHeader.toUpperCase();
-  } else {
-    const labels = selectAll("label", doc).filter(isElement);
-    for (const el of labels) {
-      const text = textOf(el).toUpperCase();
-      if (text.includes("REGISTER NUMBER") || text.includes("REGISTRATION NUMBER") || text.includes("REG NO")) {
-        // next label sibling
-        let nextLabel: Element | null = null;
-        let n = el.next;
-        while (n) {
-          if (n.type === "tag") {
-            const e = n as Element;
-            if (e.name === "label") { nextLabel = e; break; }
-          }
-          n = n.next;
-        }
-        const inParent = selectOne('label[for="no"]', el.parent as AnyNode) as Element | null;
-        const candidate =
-          textOf(nextLabel) ||
-          textOf(inParent) ||
-          textOf(el.parent).replace(textOf(el), "").trim();
-        if (candidate && isRegistrationNumber(candidate)) {
-          profile.registerNo = candidate.toUpperCase();
-          break;
-        }
-      }
-    }
-  }
+  profile.registerNo = extractVtopRegisterNo(html);
 
   const vmail = textOf(selectOne('label[for="vmail"]', doc) as Element | null);
   if (vmail) profile.email ??= vmail;
@@ -179,16 +151,7 @@ export function parseStudentProfile(html: string): StudentProfileData {
     else if (L.includes("SCHOOL NAME") || L.includes("SCHOOL/COLLEGE NAME")) profile.schoolName = value;
     else if (L.includes("MEDIUM OF STUDY")) profile.mediumOfStudy = value;
     else if (L.includes("BOARD / UNIVERSITY")) profile.boardUniversity = value;
-    else if (L.includes("REGISTER NO") || L.includes("REGISTRATION NO") || L.includes("ROLL NO")) {
-      if (isRegistrationNumber(value)) {
-        profile.registerNo = value.toUpperCase();
-      } else {
-        profile.schoolRollNo = value;
-        if (!profile.registerNo) {
-          profile.registerNo = value;
-        }
-      }
-    }
+    else if (L.includes("ROLL NO")) profile.schoolRollNo = value;
     else if (L.includes("CLASS OBTAINED")) profile.classObtained = value;
     else if (L.includes("YEAR OF PASSING") || L.includes("YEAR OF PASSED")) profile.yearOfPassing = value;
     else if (L.includes("MONTH OF PASSING") || L.includes("MONTH OF PASSED")) profile.monthOfPassing = value;
@@ -230,14 +193,6 @@ export function parseStudentProfile(html: string): StudentProfileData {
   const imgMatch = html.match(/src="(data:[^"]+base64,[^"]+)"/i) || html.match(/src="(data:image[^"]+)"/i);
   if (imgMatch) {
     profile.image = imgMatch[1];
-  }
-
-  if (!profile.registerNo || !isRegistrationNumber(profile.registerNo)) {
-    const matches = html.match(/\b([0-9]{2}[A-Z]{2,5}[0-9]{3,5})\b/g);
-    if (matches && matches.length > 0) {
-      const found = matches.find((m) => isRegistrationNumber(m));
-      if (found) profile.registerNo = found.toUpperCase();
-    }
   }
 
   return profile;

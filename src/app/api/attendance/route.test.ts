@@ -29,7 +29,7 @@ describe("POST /api/attendance", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.post.mockResolvedValue({ data: "" });
+    mocks.post.mockResolvedValue({ data: '<div><label for="regno">REGISTER NUMBER:</label><label for="no">25BLC1234</label></div>' });
     mocks.fetchTimetable.mockResolvedValue([]);
     mocks.getMarks.mockResolvedValue(marks);
     mocks.ingestAtAttendance.mockResolvedValue(undefined);
@@ -84,4 +84,21 @@ describe("POST /api/attendance", () => {
       "25BLC1234",
     );
   });
+  it("skips ingestion when the profile has only an application number", async () => {
+    mocks.post.mockResolvedValue({ data: '<table><tr><td>APPLICATION NUMBER</td><td>25BLC1234</td></tr></table>' });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await POST(new Request("http://localhost/api/attendance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cookies: "session=123", authorizedID: "25BLC1234", csrf: "csrf-token", semesterId: "CH2026271" }),
+      }));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(response.status).toBe(200);
+      expect(mocks.ingestAtAttendance).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+    }
+  });
+
 });
