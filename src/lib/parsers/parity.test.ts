@@ -97,7 +97,6 @@ describe("parser parity (cheerio -> Parsec)", () => {
     it.skipIf(!fixture)(`${c.name} [${c.file}]`, () => {
       const html = fs.readFileSync(fixture!, "utf8");
       const out = c.run(html);
-      // eslint-disable-next-line no-console
       console.log(c.name, "->", JSON.stringify(out).length, "bytes");
       expect(out).toMatchSnapshot(c.name);
     });

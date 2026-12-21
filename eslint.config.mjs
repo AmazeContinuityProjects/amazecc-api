@@ -7,10 +7,21 @@ export default defineConfig([
     rules: {
       // The project is intentionally loosely typed in places.
       "@typescript-eslint/no-explicit-any": "warn",
+      // Underscore-prefixed bindings are deliberately unused (placeholder args).
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" },
+      ],
     },
   },
   globalIgnores([
     "node_modules/**",
+    ".next/**",
+    "out/**",
+    "build/**",
+    "dist/**",
+    "coverage/**",
+    "scripts/**",
     "tmp-vtop-inspect/**",
     "docs/**",
     "Eventhub_scrapper_modals/**",
