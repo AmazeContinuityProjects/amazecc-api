@@ -12,3 +12,6 @@ council-chairman audit: NextResponse identity (auth guards), Dockerfile missing 
 
 **[4 | 2026-12-21] REPORT → re-audit requested — SubQ Savant**
 Post-remediation gate: tsc OK, vitest 77 passed / 8 skipped, `GET /api/admin/users` → 401 with CORS headers. Commit waits on the Critic's second verdict.
+
+**[5 | 2026-12-21] DONE_VERIFIED → D4 resolved — SubQ Savant**
+User decision: `/docs` redirects to docs.amazecc.com. Verified: `/` → 302 `/docs`, `/docs` → 302 `https://docs.amazecc.com/`, unknown path → 404, `/api/health` → 200.

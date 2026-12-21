@@ -8,7 +8,7 @@ Target: replace Next.js with Hono on Node (`@hono/node-server`), keeping route-h
 | D1 | Hono scaffold + Next compat layer (`NextResponse`, `NextRequest`, `after`) | `src/hono/next-compat.ts`, `src/hono/mount.ts` | ✅ DONE (gate pending) |
 | D2 | All route modules mounted: 101/101 `src/app/api/**/route.ts` | `src/hono/routes.generated.ts`, `src/hono/generate-routes.mjs` | ✅ DONE (gate pending) |
 | D3 | Middleware (CORS + security headers, port of `src/proxy.ts`) and startup checks (port of `src/instrumentation.ts`) | `src/hono/middleware.ts`, `src/hono/startup.ts`, `src/server.ts` | ✅ DONE (gate pending) |
-| D4 | Pages: `/` redirect, `/docs` UI, not-found | `src/app/**` | 🚧 BLOCKED - `/docs` is a React client UI (`EndpointTester`, amazeui). Needs a decision: static SPA build vs server-rendered HTML. |
+| D4 | Pages: `/` → `/docs`, `/docs` → `https://docs.amazecc.com`, 404 fallback | `src/server.ts` | ✅ DONE (gate pending) |
 | D5 | Tooling: scripts + Dockerfile on the Hono entry | `package.json`, `Dockerfile` | ✅ DONE (gate pending) |
 | D6 | Verification gate | - | tsc OK · vitest 75 passed / 8 skipped · smoke: `/healthz`, `/api/health`, `/api/status`, `OPTIONS` preflight, `POST /api/attendance {}` → 400 |
 
