@@ -145,7 +145,6 @@ export async function POST(req: Request) {
         const extractEid = (row: Node): string | null => {
             let eid: string | null = null;
             for (const el of select(row, "button, a, input")) {
-                if (eid) break;
                 const onclick = attr(el, "onclick") || "";
                 const href = attr(el, "href") || "";
                 const formaction = attr(el, "formaction") || "";
