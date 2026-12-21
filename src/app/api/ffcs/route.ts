@@ -13,6 +13,20 @@ function cookieHeaderOf(cookies: unknown): string {
   return Array.isArray(cookies) ? cookies.join("; ") : String(cookies ?? "");
 }
 
+/** Runs `fn` over `items` with at most `limit` in flight, preserving order. */
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let index = 0;
+  async function worker() {
+    while (index < items.length) {
+      const i = index++;
+      results[i] = await fn(items[i]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
+  return results;
+}
+
 async function fetchWishlist(client: ReturnType<typeof VTOPClient>, cookieHeader: string, authorizedID: string, csrf: string) {
   const headers = {
     Cookie: cookieHeader,
@@ -50,8 +64,7 @@ async function fetchWishlist(client: ReturnType<typeof VTOPClient>, cookieHeader
     if (v && v !== "null" && v !== "") options.push({ value: v, text: text(el) });
   }
 
-  const semesters: Record<string, unknown> = {};
-  for (const opt of options) {
+  const results = await mapLimit(options, 4, async (opt) => {
     try {
       const dataResp = await client.post(
         INIT_URL,
@@ -63,11 +76,13 @@ async function fetchWishlist(client: ReturnType<typeof VTOPClient>, cookieHeader
         }).toString(),
         { headers }
       );
-      semesters[opt.text] = { ...parseVtopHtml(dataResp.data) };
+      return [opt.text, { ...parseVtopHtml(dataResp.data) }] as const;
     } catch (e: unknown) {
-      semesters[opt.text] = { error: e instanceof Error ? e.message : String(e) };
+      return [opt.text, { error: e instanceof Error ? e.message : String(e) }] as const;
     }
-  }
+  });
+  const semesters: Record<string, unknown> = {};
+  for (const [key, value] of results) semesters[key] = value;
   return { success: true, semesters };
 }
 
@@ -471,13 +486,20 @@ export async function POST(req: Request) {
       };
     }
 
+    // The three sections are independent VTOP workloads: run them together.
+    const pending: Promise<void>[] = [];
+
     if (wantWishlist) {
-      wishlist = await fetchWishlist(client, cookieHeader, String(authorizedID), String(csrf));
+      pending.push(
+        fetchWishlist(client, cookieHeader, String(authorizedID), String(csrf)).then((v) => { wishlist = v; })
+      );
     }
 
     if (wantSchedule) {
       if (semesterId) {
-        schedule = await fetchSchedule(client, cookieHeader, String(authorizedID), String(csrf), String(semesterId));
+        pending.push(
+          fetchSchedule(client, cookieHeader, String(authorizedID), String(csrf), String(semesterId)).then((v) => { schedule = v; })
+        );
       } else if (section === "schedule") {
         return NextResponse.json({ success: false, error: "Missing semesterId for schedule" }, { status: 400 });
       } else {
@@ -486,8 +508,12 @@ export async function POST(req: Request) {
     }
 
     if (wantQcm) {
-      qcmView = await fetchQcmView(client, cookieHeader, String(authorizedID), String(csrf), semesterId ? String(semesterId) : undefined);
+      pending.push(
+        fetchQcmView(client, cookieHeader, String(authorizedID), String(csrf), semesterId ? String(semesterId) : undefined).then((v) => { qcmView = v; })
+      );
     }
+
+    await Promise.all(pending);
 
     return NextResponse.json({ success: true, registrationSchedule, feedbackStatus, feedback, wishlist, schedule, qcmView });
   } catch (err: unknown) {
