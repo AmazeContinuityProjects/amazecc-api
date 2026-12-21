@@ -158,7 +158,7 @@ export async function POST(req: Request) {
                         { headers: { Cookie: cookieHeader, "Content-Type": "application/x-www/form-urlencoded" } }
                     );
                     const profile = parseStudentProfile(identityRes.data);
-                    const regNumber = profile.registerNo || profile.applicationNumber;
+                    const regNumber = profile.registerNo;
 
                     if (!regNumber) {
                         console.warn("attendance(htmlparser2): no REGISTER NO in profile response — enrollment skipped");
@@ -188,7 +188,7 @@ export async function POST(req: Request) {
 
             const key = extractDetailKey(course.viewLink);
             const legacyKey = key ? null : extractLegacyDetailKey(course.viewLink);
-            if (!key && !legacyKey) return course;
+            if ((!key && !legacyKey) || (key && !key.registerNumber)) return course;
 
             try {
                 const attendanceRes = await client.post(
@@ -200,7 +200,7 @@ export async function POST(req: Request) {
                         ...(key
                             ? {
                                 semesterSubId: key.semesterSubId,
-                                registerNumber: key.registerNumber || String(authorizedID),
+                                registerNumber: key.registerNumber,
                                 courseId: key.courseId,
                                 courseType: key.courseType,
                             }
