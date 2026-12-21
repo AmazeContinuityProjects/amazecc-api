@@ -86,6 +86,17 @@ export async function POST(req: Request) {
 
     const client = VTOPClient();
 
+    // The history walk is many VTOP calls and does not depend on this page,
+    // so overlap it with the grade-history request below.
+    const historyPromise = fetchAllGradesHistory({
+      cookieHeader,
+      authorizedID: String(authorizedID),
+      csrf: String(csrf),
+      client,
+    });
+    // Keep an early failure from becoming an unhandled rejection.
+    historyPromise.catch(() => {});
+
     const gradeRes = await client.post(
       "/vtop/examinations/examGradeView/StudentGradeHistory",
       new URLSearchParams({
@@ -184,12 +195,7 @@ export async function POST(req: Request) {
       };
     }
 
-    const history = await fetchAllGradesHistory({
-      cookieHeader,
-      authorizedID: String(authorizedID),
-      csrf: String(csrf),
-      client,
-    });
+    const history = await historyPromise;
 
     mergeEffectiveIntoSemesters(history, effectiveCourses);
 

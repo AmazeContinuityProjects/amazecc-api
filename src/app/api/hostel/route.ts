@@ -55,7 +55,7 @@ export async function POST(req: Request) {
 
         const client = VTOPClient();
 
-        const hostelRes = await client.post(
+        const hostelResPromise = client.post(
             "/vtop/studentsRecord/StudentProfileAllView",
             new URLSearchParams({
                 verifyMenu: "true",
@@ -89,7 +89,7 @@ export async function POST(req: Request) {
             }
         );
 
-        const leaveRes = await client.post(
+        const leaveResPromise = client.post(
             "/vtop/hostels/student/leave/6",
             new URLSearchParams({
                 history: "",
@@ -108,7 +108,7 @@ export async function POST(req: Request) {
             }
         );
 
-        const activeLeaveRes = await client.post(
+        const activeLeaveResPromise = client.post(
             "/vtop/hostels/student/leave/4",
             new URLSearchParams({
                 status: "",
@@ -126,6 +126,10 @@ export async function POST(req: Request) {
                 },
             }
         );
+
+        // The three leave/profile calls are independent: overlap them.
+        const [leaveRes, activeLeaveRes] = await Promise.all([leaveResPromise, activeLeaveResPromise]);
+        const hostelRes = await hostelResPromise;
 
         const hostelDoc = loadHtml(hostelRes.data);
         const leaveDoc = loadHtml(leaveRes.data);

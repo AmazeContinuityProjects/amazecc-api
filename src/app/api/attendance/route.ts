@@ -195,14 +195,23 @@ export async function POST(req: Request) {
             courseCreditMap[course.courseCode.trim()] = parseFloat(course.LTPJC?.split(" ")[4] || "0");
         });
 
-        const marksRes = await getMarks(
-            cookieHeader,
-            authorizedID,
-            csrf,
-            semesterId as string,
-            client,
-            courseCreditMap
-        );
+        const attendance: attendanceItem[] = parseAttendanceHtml(ttRes.data);
+        const mergedAttendance: attendanceItem[] =
+            mergeAttendanceWithTimetable(attendance, courseInfo);
+
+        // Marks and the per-course detail pages are independent of each other;
+        // run them together instead of adding their latencies up.
+        const [marksRes, detailedAttendance] = await Promise.all([
+            getMarks(
+                cookieHeader,
+                authorizedID,
+                csrf,
+                semesterId as string,
+                client,
+                courseCreditMap
+            ),
+            batchAll(mergedAttendance, fetchDetail, 8),
+        ]);
 
         // Auto-ingest marks and class enrollment from the verified VTOP session.
         // This replaces the retired /api/marks/sync write path and mirrors Hono.
@@ -222,11 +231,6 @@ export async function POST(req: Request) {
                 }
             });
         }
-
-        const attendance: attendanceItem[] = parseAttendanceHtml(ttRes.data);
-
-        const mergedAttendance: attendanceItem[] =
-            mergeAttendanceWithTimetable(attendance, courseInfo);
 
         async function fetchDetail(course: attendanceItem): Promise<attendanceItem> {
             if (!course.viewLink || typeof course.viewLink !== "string") return course;
@@ -273,10 +277,6 @@ export async function POST(req: Request) {
 
             return course;
         }
-
-        const detailedAttendance: attendanceItem[] = await batchAll(
-            mergedAttendance, fetchDetail, 8
-        );
 
         return NextResponse.json(
             { attRes: { semester: semesterId, attendance: detailedAttendance }, marksRes: marksRes },
