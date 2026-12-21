@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import { attr, loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
 
 export interface SemesterOption {
   value: string;
@@ -19,34 +19,34 @@ export interface FeedbackStatusData {
 }
 
 export function parseFeedbackStatus(html: string): FeedbackStatusData {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
   const result: FeedbackStatusData = {
-    title: $("h3.box-title").first().text().trim(),
+    title: text(selectFirst(doc, "h3.box-title")),
     semesters: [],
     feedbackTable: [],
   };
 
-  $("#semesterSubId option").each((_, opt) => {
-    const value = $(opt).attr("value") || "";
+  for (const opt of select(doc, "#semesterSubId option")) {
+    const value = attr(opt, "value") || "";
     if (value) {
       result.semesters.push({
         value,
-        text: $(opt).text().trim(),
-        selected: $(opt).attr("selected") !== undefined,
+        text: text(opt),
+        selected: opt.hasAttribute("selected"),
       });
     }
-  });
+  }
 
-  $("table.table-bordered tbody tr").each((_, row) => {
-    const cells = $(row).find("td");
+  for (const row of select(doc, "table.table-bordered tbody tr")) {
+    const cells = select(row, "td");
     if (cells.length >= 3) {
       result.feedbackTable.push({
-        feedbackType: $(cells[0]).text().trim(),
-        midSemester: $(cells[1]).text().trim(),
-        teeSemester: $(cells[2]).text().trim(),
+        feedbackType: text(cells[0]),
+        midSemester: text(cells[1]),
+        teeSemester: text(cells[2]),
       });
     }
-  });
+  }
 
   return result;
 }

@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse } from "@/hono/next-compat";
 import { getDbPool } from '@/lib/db';
 import { requireAdminAuth, hasAdminPermission } from '@/lib/auth';
 import { logAdminAction } from '@/lib/audit';

@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse } from "@/hono/next-compat";
 import { getDbPool } from '@/lib/db';
 import { requireAdminAuth } from '@/lib/auth';
 import type { BusRouteInput } from '@/types/transport';

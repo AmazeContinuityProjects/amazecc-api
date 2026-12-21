@@ -46,7 +46,7 @@
  *         description: Internal Server Error
  */
 
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import { runVtopProxy, VTOP_PROXY_NAMES } from "@/lib/vtop-proxy";
 
 export async function POST(req: Request) {

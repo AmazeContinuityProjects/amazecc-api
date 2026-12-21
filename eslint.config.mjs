@@ -1,30 +1,31 @@
 import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
+import tseslint from "typescript-eslint";
 
-const eslintConfig = defineConfig([
-  ...nextVitals,
-  ...nextTs,
+export default defineConfig([
+  ...tseslint.configs.recommended,
   {
     rules: {
-      // The project is intentionally loosely typed (tsconfig strict: false).
+      // The project is intentionally loosely typed in places.
       "@typescript-eslint/no-explicit-any": "warn",
-      "react/no-unescaped-entities": "warn",
-      // Legacy data-fetching pattern used across the app; advisory only.
-      "react-hooks/set-state-in-effect": "warn",
+      // Underscore-prefixed bindings are deliberately unused (placeholder args).
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" },
+      ],
     },
   },
-  // Override default ignores of eslint-config-next.
   globalIgnores([
-    // Default ignores of eslint-config-next:
+    "node_modules/**",
     ".next/**",
     "out/**",
     "build/**",
-    "next-env.d.ts",
+    "dist/**",
+    "coverage/**",
+    "scripts/**",
+    "tmp-vtop-inspect/**",
+    "docs/**",
     "Eventhub_scrapper_modals/**",
     "test-course-plan.ts",
     "git-filter-repo.py",
   ]),
 ]);
-
-export default eslintConfig;

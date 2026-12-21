@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import { URLSearchParams } from "url";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { parseStudentProfile } from "@/lib/parsers/student-profile";

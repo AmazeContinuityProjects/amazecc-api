@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { NextResponse } from 'next/server';
+import { NextResponse } from "@/hono/next-compat";
 import { getDbPool } from '@/lib/db';
 
 // Cab-share session tokens. Issued by /api/cabshare/auth after a VTOP login,
@@ -62,13 +62,13 @@ export async function requireCabshareUser(req: Request): Promise<CabshareCaller 
         );
     }
     const { rows } = await getDbPool().query(
-        'SELECT user_id, reg_number FROM cabshare_users WHERE reg_number = $1',
+        'SELECT user_id, reg_number FROM cabshare_users WHERE reg_number = $1 AND phone_number IS NOT NULL AND TRIM(phone_number) <> \'\'',
         [reg]
     );
     if (rows.length === 0) {
         return NextResponse.json(
-            { success: false, error: 'Cab-share sign-in required' },
-            { status: 401 }
+            { success: false, error: 'Phone number is required to use cab-share' },
+            { status: 403 }
         );
     }
     return { user_id: rows[0].user_id, reg_number: rows[0].reg_number };

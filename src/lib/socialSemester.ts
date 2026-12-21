@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import { loadHtml, select } from "@/lib/html/parsec";
 import type { ParsedSemesterOption, SemesterResolution } from "./socialTypes";
 
 /**
@@ -38,18 +38,17 @@ export const SEMESTER_PAGES = [
 ] as const;
 
 export function parseSemesterOptions(html: string): ParsedSemesterOption[] {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
   const out: ParsedSemesterOption[] = [];
-  $(SEMESTER_SELECTOR).each((_, el) => {
-    const n = $(el);
-    const value = String(n.attr("value") ?? "");
-    if (!value) return; // the placeholder carries no value
+  for (const el of select(doc, SEMESTER_SELECTOR)) {
+    const value = String(el.getAttribute("value") ?? "");
+    if (!value) continue; // the placeholder carries no value
     out.push({
       value,
-      text: n.text().replace(/\s+/g, " ").trim(),
-      selected: n.attr("selected") !== undefined,
+      text: el.textContent.replace(/\s+/g, " ").trim(),
+      selected: el.hasAttribute("selected"),
     });
-  });
+  }
   return out;
 }
 

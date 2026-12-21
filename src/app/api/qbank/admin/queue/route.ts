@@ -32,7 +32,7 @@
  *         description: Internal Server Error
  */
 
-import { NextResponse, NextRequest } from 'next/server';
+import { NextResponse, NextRequest } from "@/hono/next-compat";
 import { getDbPool } from '@/lib/db';
 import { requireAdminAuth } from '@/lib/auth';
 

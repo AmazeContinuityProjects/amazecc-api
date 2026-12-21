@@ -1,4 +1,13 @@
-import * as cheerio from "cheerio";
+import {
+  attr,
+  closest,
+  loadHtml,
+  nextElement,
+  select,
+  selectFirst,
+  selectValue,
+  text,
+} from "@/lib/html/parsec";
 
 export interface SemesterOption {
   value: string;
@@ -13,53 +22,55 @@ export interface CoursePageData {
 }
 
 export function parseCoursePage(html: string): CoursePageData {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
   const result: CoursePageData = {
-    title: $("strong.fw-bold.h3").first().text().trim(),
+    title: text(selectFirst(doc, "strong.fw-bold.h3")),
     semesters: [],
     formFields: {},
   };
 
-  $("#semesterSubId option").each((_, opt) => {
-    const value = $(opt).attr("value") || "";
+  for (const opt of select(doc, "#semesterSubId option")) {
+    const value = attr(opt, "value") || "";
     if (value) {
       result.semesters.push({
         value,
-        text: $(opt).text().trim(),
-        selected: $(opt).attr("selected") !== undefined,
+        text: text(opt),
+        selected: opt.hasAttribute("selected"),
       });
     }
-  });
+  }
 
   const fieldLabels: Record<string, string> = {};
-  $(".form-group .form-label.fw-bold").each((_, el) => {
-    const label = $(el).text().trim();
-    const select = $(el).closest(".form-group").next().find("select").first();
-    const name = select.attr("name");
+  for (const el of select(doc, ".form-group .form-label.fw-bold")) {
+    const label = text(el);
+    const group = closest(el, ".form-group");
+    const next = group ? nextElement(group) : undefined;
+    const selectEl = next ? selectFirst(next, "select") : undefined;
+    const name = attr(selectEl, "name");
     if (name && label) fieldLabels[name] = label;
-  });
+  }
 
-  $("select").each((_, el) => {
-    const name = $(el).attr("name");
-    if (!name || name === "semesterSubId") return;
+  for (const el of select(doc, "select")) {
+    const name = attr(el, "name");
+    if (!name || name === "semesterSubId") continue;
     const options: { value: string; text: string; selected: boolean }[] = [];
-    $(el).find("option").each((_, opt) => {
-      const val = $(opt).attr("value") || "";
+    for (const opt of select(el, "option")) {
+      const val = attr(opt, "value") || "";
       if (val) {
         options.push({
           value: val,
-          text: $(opt).text().trim(),
-          selected: $(opt).attr("selected") !== undefined,
+          text: text(opt),
+          selected: opt.hasAttribute("selected"),
         });
       }
-    });
+    }
     result.formFields[name] = {
       type: "select",
-      value: $(el).val() as string || "",
+      value: selectValue(el),
       label: fieldLabels[name] || name,
       options,
     };
-  });
+  }
 
   return result;
 }

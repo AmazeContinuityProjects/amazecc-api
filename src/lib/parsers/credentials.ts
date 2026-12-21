@@ -1,4 +1,5 @@
-import * as cheerio from "cheerio";
+import { attr, loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
+import type { Node } from "parsec-web";
 
 export interface CredentialRow {
   account: string;
@@ -20,45 +21,43 @@ export interface CredentialsData {
   ranks: RankInfo[];
 }
 
+const cellText = (cells: Node[], i: number): string => text(cells[i]);
+
 export function parseCredentials(html: string): CredentialsData {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
   const result: CredentialsData = {
-    title: $("h3.box-title b").first().text().trim(),
+    title: text(selectFirst(doc, "h3.box-title b")),
     credentials: [],
     ranks: [],
   };
 
-  $("table.customTable").each((tableIdx, table) => {
-    const $table = $(table);
-    const headers: string[] = [];
-    $table.find("tr.tableHeader td").each((_, cell) => {
-      headers.push($(cell).text().trim());
-    });
+  for (const table of select(doc, "table.customTable")) {
+    const headers = select(table, "tr.tableHeader td").map((cell) => text(cell));
 
     if (headers.includes("Account")) {
-      $table.find("tr.tableContent").each((_, row) => {
-        const cells = $(row).find("td");
+      for (const row of select(table, "tr.tableContent")) {
+        const cells = select(row, "td");
         result.credentials.push({
-          account: $(cells[0]).text().trim(),
-          username: $(cells[1]).text().trim(),
-          defaultCredentials: $(cells[2]).text().trim(),
-          url: $(cells[3]).find("a").attr("href") || $(cells[3]).text().trim() || null,
-          venueDate: $(cells[4]).text().trim(),
-          seatLocation: $(cells[5])?.text().trim() || "",
+          account: cellText(cells, 0),
+          username: cellText(cells, 1),
+          defaultCredentials: cellText(cells, 2),
+          url: cells[3] ? attr(selectFirst(cells[3], "a"), "href") || text(cells[3]) || null : null,
+          venueDate: cellText(cells, 4),
+          seatLocation: cells[5] ? text(cells[5]) : "",
         });
-      });
+      }
     } else if (headers.includes("Name")) {
-      $table.find("tr").each((_, row) => {
-        const cells = $(row).find("td");
-        if (cells.length >= 2 && !$(row).hasClass("tableHeader")) {
+      for (const row of select(table, "tr")) {
+        const cells = select(row, "td");
+        if (cells.length >= 2 && !row.matches(".tableHeader")) {
           result.ranks.push({
-            name: $(cells[0]).text().trim(),
-            rank: $(cells[1]).text().trim(),
+            name: cellText(cells, 0),
+            rank: cellText(cells, 1),
           });
         }
-      });
+      }
     }
-  });
+  }
 
   return result;
 }

@@ -32,7 +32,7 @@
  *         description: Internal Server Error
  */
 
-import { NextResponse } from 'next/server';
+import { NextResponse } from "@/hono/next-compat";
 import { getDbPool } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';

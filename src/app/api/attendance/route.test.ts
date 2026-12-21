@@ -69,6 +69,10 @@ describe("POST /api/attendance", () => {
     resolveAttendance({ data: "" });
     const response = await responsePromise;
 
+    // Ingestion is scheduled after the response via after(); let the
+    // macrotask queue run before asserting it.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       attRes: { semester: "CH2026271", attendance: [] },

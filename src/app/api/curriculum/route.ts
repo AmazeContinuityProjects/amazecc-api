@@ -37,7 +37,7 @@
  *         description: Internal Server Error
  */
 
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { URLSearchParams } from "url";
 import { parseCurriculum, parseCurriculumCategoryView, extractPageCsrf } from "@/lib/parsers/curriculum";

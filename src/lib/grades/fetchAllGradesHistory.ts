@@ -1,7 +1,8 @@
 import VTOPClient from "@/lib/clients/VTOPClient";
-import * as cheerio from "cheerio";
+import { collapse, loadHtml, select, text } from "@/lib/html/parsec";
 import { URLSearchParams } from "url";
 import type { AxiosInstance } from "axios";
+import { parseGradeHistoryHtml } from "@/lib/grades/parseGradeHistory";
 import { GradeItem, GradeResultsMap, GradeBreakdown } from "@/types/data/allgrades";
 
 async function batchAll<T, R>(items: T[], fn: (item: T) => Promise<R>, concurrency: number): Promise<R[]> {
@@ -69,55 +70,54 @@ export async function fetchAllGradesHistory(args: {
         }
       );
 
-      const $$$ = cheerio.load(detailRes.data);
+      const doc = loadHtml(detailRes.data);
+      const stripedTables = select(doc, "table.table-striped");
 
-      const rangeTable = $$$("table.table-striped")
-        .filter((_, el) => $$$(el).text().includes("Range of Grades"))
-        .first();
+      const rangeTable = stripedTables.find((el) => text(el).includes("Range of Grades"));
 
-      if (rangeTable.length) {
-        const cells = rangeTable.find("tr").eq(2).find("td span");
+      if (rangeTable) {
+        const rangeRows = select(rangeTable, "tr");
+        const rangeRow = rangeRows[2];
+        const cells = rangeRow ? select(rangeRow, "td span") : [];
 
         if (cells.length >= 7) {
           grade.range = {
-            S: $$$(cells[0]).text().trim(),
-            A: $$$(cells[2]).text().trim(),
-            B: $$$(cells[3]).text().trim(),
-            C: $$$(cells[4]).text().trim(),
-            D: $$$(cells[5]).text().trim(),
-            E: $$$(cells[6]).text().trim(),
-            F: $$$(cells[7]).text().trim(),
+            S: text(cells[0]),
+            A: text(cells[2]),
+            B: text(cells[3]),
+            C: text(cells[4]),
+            D: text(cells[5]),
+            E: text(cells[6]),
+            F: text(cells[7]),
           };
         }
       }
 
-      const detailTables = $$$("table.table-striped").filter((_, el) => $$$(el).text().includes("Mark Title"));
+      const detailTables = stripedTables.filter((el) => text(el).includes("Mark Title"));
 
       const breakdown: (GradeBreakdown & { type: string })[] = [];
 
-      detailTables.each((tIndex, tableEl) => {
+      detailTables.forEach((tableEl, tIndex) => {
         const type = tIndex === 0 ? "Theory" : tIndex === 1 ? "Lab" : `Component ${tIndex + 1}`;
 
-        $$$(tableEl)
-          .find("tr")
-          .slice(2, -1)
-          .each((_, row) => {
-            const tds = $$$(row).find("td, output");
-            if (tds.length < 7) return;
+        const rows = select(tableEl, "tr").slice(2, -1);
+        for (const row of rows) {
+          const tds = select(row, "td, output");
+          if (tds.length < 7) continue;
 
-            const clean = (i: number) => $$$(tds[i]).text().replace(/\s+/g, " ").trim();
+          const clean = (i: number) => collapse(tds[i]);
 
-            breakdown.push({
-              slNo: clean(0),
-              component: clean(2),
-              maxMark: clean(4),
-              weightagePercent: clean(6),
-              status: clean(8),
-              scoredMark: clean(10),
-              weightageMark: clean(12),
-              type,
-            });
+          breakdown.push({
+            slNo: clean(0),
+            component: clean(2),
+            maxMark: clean(4),
+            weightagePercent: clean(6),
+            status: clean(8),
+            scoredMark: clean(10),
+            weightageMark: clean(12),
+            type,
           });
+        }
       });
 
       grade.details = (breakdown.length ? breakdown : null) as unknown as GradeBreakdown[] | null;
@@ -149,44 +149,12 @@ export async function fetchAllGradesHistory(args: {
         }
       );
 
-      const $$ = cheerio.load(resGrades.data);
-      const rows = $$("table.table-bordered tr").slice(2);
+      const parsed = parseGradeHistoryHtml(resGrades.data);
+      if (!parsed) return null;
 
-      if (rows.length === 0) return null;
+      const detailed = await batchAll(parsed.grades, (g) => fetchGradeDetail(g, semId), 3);
 
-      let gpa: string | null = null;
-      const grades: GradeItem[] = [];
-
-      rows.each((_, row) => {
-        const cols = $$(row).find("td");
-
-        if ($$(row).attr("align") === "center") {
-          const txt = $$(row).text().trim();
-          const match = txt.match(/GPA\s*:\s*([\d.]+)/i);
-          if (match) gpa = match[1];
-          return;
-        }
-
-        if (cols.length < 11) return;
-
-        const btn = cols.eq(11).find('button[onclick^="javascript:getGradeViewDetails"]');
-        const onclick = btn.attr("onclick");
-        const courseId = onclick?.match(/getGradeViewDetails\('([^']+)'\)/)?.[1] || null;
-
-        grades.push({
-          slNo: cols.eq(0).text().trim(),
-          courseCode: cols.eq(1).text().trim(),
-          courseTitle: cols.eq(2).text().trim(),
-          courseType: cols.eq(3).text().trim(),
-          grandTotal: cols.eq(9).text().trim(),
-          grade: cols.eq(10).text().trim(),
-          courseId,
-        });
-      });
-
-      const detailed = await batchAll(grades, (g) => fetchGradeDetail(g, semId), 3);
-
-      return { gpa, grades: detailed };
+      return { gpa: parsed.gpa, grades: detailed };
     } catch (err) {
       console.warn(`Error fetching semester ${semId}:`, err);
       return null;

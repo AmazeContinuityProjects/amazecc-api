@@ -1,5 +1,5 @@
-import * as cheerio from "cheerio";
-import type { Element } from "domhandler";
+import { attr, loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
+import type { Node } from "parsec-web";
 
 export interface ParsedVtopPage {
   title: string;
@@ -12,7 +12,7 @@ export interface ParsedVtopPage {
 }
 
 export function parseVtopHtml(html: string): ParsedVtopPage {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
   const result: ParsedVtopPage = {
     title: "",
     selectOptions: {},
@@ -23,113 +23,113 @@ export function parseVtopHtml(html: string): ParsedVtopPage {
     messages: {},
   };
 
-  result.title = $("h3.box-title").first().text().trim() || $("title").first().text().trim();
+  result.title = text(selectFirst(doc, "h3.box-title")) || text(selectFirst(doc, "title"));
 
-  $("input[type=hidden]").each((_, el) => {
-    const name = $(el).attr("name") || $(el).attr("id") || "";
-    const val = $(el).attr("value") || "";
+  for (const el of select(doc, "input[type=hidden]")) {
+    const name = attr(el, "name") || attr(el, "id") || "";
+    const val = attr(el, "value") || "";
     if (name) result.hiddenFields[name] = val;
-  });
+  }
 
-  $("select").each((_, el) => {
-    const name = $(el).attr("name") || $(el).attr("id") || "select";
+  for (const el of select(doc, "select")) {
+    const name = attr(el, "name") || attr(el, "id") || "select";
     const options: { value: string; text: string; selected: boolean }[] = [];
-    $(el).find("option").each((_, opt) => {
+    for (const opt of select(el, "option")) {
       options.push({
-        value: $(opt).attr("value") || "",
-        text: $(opt).text().trim(),
-        selected: $(opt).attr("selected") !== undefined,
+        value: valueAttr(opt) || "",
+        text: text(opt),
+        selected: opt.hasAttribute("selected"),
       });
-    });
+    }
     if (options.length > 0) result.selectOptions[name] = options;
-  });
+  }
 
-  $("input:not([type=hidden]), textarea").each((_, el) => {
-    const name = $(el).attr("name") || $(el).attr("id") || "";
-    const val = $(el).attr("value") || $(el).text().trim() || "";
+  for (const el of select(doc, "input:not([type=hidden]), textarea")) {
+    const name = attr(el, "name") || attr(el, "id") || "";
+    const val = valueAttr(el) || text(el) || "";
     if (name) result.formFields[name] = val;
-  });
+  }
 
-  $("table").each((ti, table) => {
-    const $table = $(table);
-    const caption = $table.find("caption").first().text().trim() || undefined;
+  for (const table of select(doc, "table")) {
+    const caption = text(selectFirst(table, "caption")) || undefined;
     const headers: string[] = [];
     const rows: Record<string, string>[] = [];
 
     // Find the header row: Look for the first row with multiple <th> or multiple <td> without massive colspans
-    let $headerRow: cheerio.Cheerio<Element> | null = null;
+    let headerRow: Node | undefined;
     let headerRowIndex = 0;
-    const trElements = $table.find("tr").toArray();
+    const trElements = select(table, "tr");
     for (let idx = 0; idx < trElements.length; idx++) {
-      if ($headerRow) break;
+      if (headerRow) break;
       const tr = trElements[idx];
-      const $tr = $(tr);
-      const ths = $tr.find("th");
-      const tds = $tr.find("td");
+      const ths = select(tr, "th");
+      const tds = select(tr, "td");
       // If it has actual <th> tags, it's likely the header
       if (ths.length > 1) {
-        $headerRow = $tr;
+        headerRow = tr;
         headerRowIndex = idx;
         break;
       }
       // Otherwise, if it has multiple <td>s and isn't just a title row (like <td colspan="10">)
       if (tds.length > 1) {
         let hasLargeColspan = false;
-        const tdArray = tds.toArray();
-        for (const td of tdArray) {
-          if (parseInt($(td).attr("colspan") || "1", 10) > 3) {
+        for (const td of tds) {
+          if (parseInt(attr(td, "colspan") || "1", 10) > 3) {
             hasLargeColspan = true;
             break;
           }
         }
         if (!hasLargeColspan) {
-          $headerRow = $tr;
+          headerRow = tr;
           headerRowIndex = idx;
           break;
         }
       }
     }
 
-    if (!$headerRow) return; // No valid header row found
+    if (!headerRow) continue; // No valid header row found
 
-    $headerRow.find("th, td").each((_: number, cell: unknown) => {
-      const text = $(cell as Element).text().trim().replace(/\s+/g, " ");
-      if (text) headers.push(text);
+    for (const cell of select(headerRow, "th, td")) {
+      const cellText = text(cell).replace(/\s+/g, " ");
+      if (cellText) headers.push(cellText);
       else headers.push(`col${headers.length}`);
-    });
+    }
 
-    $table.find("tr").slice(headerRowIndex + 1).each((_: number, row: unknown) => {
+    for (const row of trElements.slice(headerRowIndex + 1)) {
       const rowData: Record<string, string> = {};
       let hasData = false;
-      $(row as Element).find("td").each((i: number, cell: unknown) => {
-        const text = $(cell as Element).text().trim().replace(/\s+/g, " ");
-        if (text) {
-          rowData[headers[i] || `col${i}`] = text;
+      select(row, "td").forEach((cell, i) => {
+        const cellText = text(cell).replace(/\s+/g, " ");
+        if (cellText) {
+          rowData[headers[i] || `col${i}`] = cellText;
           hasData = true;
         }
       });
       if (hasData) rows.push(rowData);
-    });
+    }
 
     if (headers.length > 0 && rows.length > 0) {
       result.tables.push({ caption, headers, rows });
     }
-  });
+  }
 
-  $("table").first().find("tr").each((_, row) => {
-    const cells = $(row).find("td");
-    if (cells.length === 2) {
-      const label = $(cells[0]).text().trim().replace(/\s+/g, " ");
-      const value = $(cells[1]).text().trim();
-      if (label && value && label !== value && !label.startsWith("<")) {
-        result.keyValuePairs[camelCase(label)] = value;
+  const firstTable = selectFirst(doc, "table");
+  if (firstTable) {
+    for (const row of select(firstTable, "tr")) {
+      const cells = select(row, "td");
+      if (cells.length === 2) {
+        const label = text(cells[0]).replace(/\s+/g, " ");
+        const value = text(cells[1]);
+        if (label && value && label !== value && !label.startsWith("<")) {
+          result.keyValuePairs[camelCase(label)] = value;
+        }
       }
     }
-  });
+  }
 
-  const warning = $("input#warning, input[name=warning]").val() as string;
-  const error = $("input#error, input[name=error]").val() as string;
-  const success = $("input#success, input[name=success]").val() as string;
+  const warning = attr(selectFirst(doc, "input#warning, input[name=warning]"), "value");
+  const error = attr(selectFirst(doc, "input#error, input[name=error]"), "value");
+  const success = attr(selectFirst(doc, "input#success, input[name=success]"), "value");
   if (warning) result.messages.warning = warning;
   if (error) result.messages.error = error;
   if (success) result.messages.success = success;
@@ -141,4 +141,18 @@ function camelCase(str: string): string {
   return str.replace(/(?:^\w|[A-Z]|[-\s]\w)/g, (match, idx) =>
     idx === 0 ? match.toLowerCase() : match.toUpperCase()
   ).replace(/[-\s]/g, "");
+}
+
+/**
+ * cheerio's attr("value") mimics the DOM: an option without a value attribute
+ * is worth its text, and a radio/checkbox input without one defaults to "on".
+ */
+function valueAttr(el: Node): string | undefined {
+  const value = attr(el, "value");
+  if (value !== undefined) return value;
+  if (el.localName === "option") return el.textContent;
+  if (el.localName === "input" && (attr(el, "type") === "radio" || attr(el, "type") === "checkbox")) {
+    return "on";
+  }
+  return undefined;
 }

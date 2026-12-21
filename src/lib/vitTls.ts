@@ -66,5 +66,13 @@ export function vitTlsOptions(): { ca?: string[]; rejectUnauthorized: boolean } 
 }
 
 export function vitHttpsAgent(opts: https.AgentOptions = {}): https.Agent {
-    return new https.Agent({ ...opts, ...vitTlsOptions() });
+    return new https.Agent({
+        // Reuse connections across requests: a fresh TLS handshake to VIT's
+        // servers costs ~50-150ms, and one API request makes many VTOP calls.
+        keepAlive: true,
+        maxSockets: 200,
+        maxFreeSockets: 100,
+        ...opts,
+        ...vitTlsOptions(),
+    });
 }

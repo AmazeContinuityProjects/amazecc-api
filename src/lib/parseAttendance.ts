@@ -18,7 +18,8 @@
  * (#StudentCourseDetailDataTable) and the day-wise rows
  * (#StudentAttendanceDetailDataTable).
  */
-import * as cheerio from "cheerio";
+import { attr, loadHtml, select, selectFirst } from "@/lib/html/parsec";
+import type { Node } from "parsec-web";
 import type { attendanceItem } from "@/types/data/attendance";
 
 export type AttendanceDetailKey = {
@@ -48,8 +49,8 @@ const LEGACY_DETAIL_CALL_RE =
 /** Course-type suffixes VTOP appends to the "Course Detail" cell. */
 const TYPE_SUFFIX_RE = /\b(?:lab|theory|soft\s*skill|embedded|only|project|seminar|virtual)\b/i;
 
-function normalized(cells: cheerio.Cheerio<any>, index: number): string {
-    return cells.eq(index).text().replace(/\s+/g, " ").trim();
+function normalized(cells: Node[], index: number): string {
+    return (cells[index]?.textContent ?? "").replace(/\s+/g, " ").trim();
 }
 
 function parseCount(raw: string): number | null {
@@ -110,15 +111,16 @@ export function extractLegacyDetailKey(
 
 /** Parse the /vtop/processViewStudentAttendance response. */
 export function parseAttendanceHtml(html: string): attendanceItem[] {
-    const $ = cheerio.load(html);
-    const table = $("#AttendanceDetailDataTable");
-    const root = table.length ? table : $("#getStudentDetails table");
+    const doc = loadHtml(html);
+    const table = selectFirst(doc, "#AttendanceDetailDataTable");
+    const root = table ?? selectFirst(doc, "#getStudentDetails table");
     const attendance: attendanceItem[] = [];
+    if (!root) return attendance;
 
-    root.find("tbody tr").each((_, row) => {
-        const cols = $(row).find("td");
+    for (const row of select(root, "tbody tr")) {
+        const cols = select(row, "td");
         // DataTables' "No data available" placeholder has a single cell.
-        if (cols.length < 10) return;
+        if (cols.length < 10) continue;
 
         const courseDetail = normalized(cols, 2);
         const classInfo = parseClassDetail(normalized(cols, 3));
@@ -139,43 +141,44 @@ export function parseAttendanceHtml(html: string): attendanceItem[] {
             attendedClasses: parseCount(normalized(cols, 5)),
             totalClasses: parseCount(normalized(cols, 6)),
             attendancePercentage: normalized(cols, 7) || null,
-            viewLink: cols.eq(9).find("a").attr("onclick") || null,
+            viewLink: attr(selectFirst(cols[9], "a"), "onclick") || null,
             classId: classInfo.classId || null,
             slotVenue: classInfo.venue || null,
         });
-    });
+    }
 
     return attendance;
 }
 
 /** Parse the /vtop/processViewAttendanceDetail response. */
 export function parseAttendanceDetailHtml(html: string): AttendanceDetail {
-    const $ = cheerio.load(html);
+    const doc = loadHtml(html);
     const entries: AttendanceDetail["entries"] = [];
 
-    const dayWise = $("#StudentAttendanceDetailDataTable");
-    if (dayWise.length) {
-        dayWise.find("tbody tr").each((_, row) => {
-            const cols = $(row).find("td");
-            if (cols.length < 5) return;
+    const dayWise = selectFirst(doc, "#StudentAttendanceDetailDataTable");
+    if (dayWise) {
+        for (const row of select(dayWise, "tbody tr")) {
+            const cols = select(row, "td");
+            if (cols.length < 5) continue;
             entries.push({
                 date: normalized(cols, 1),
                 status: normalized(cols, 4),
             });
-        });
+        }
     } else {
         // Pre-change detail payloads had a single day-wise table whose first
         // row was the header.
         let seen = 0;
-        $("table.table tr").each((_, row) => {
-            if (seen++ === 0) return;
-            const cols = $(row).find("td");
-            if (cols.length < 5) return;
+        for (const row of select(doc, "table.table tr")) {
+            if (seen++ === 0) continue;
+            const cols = select(row, "td");
+            if (cols.length < 5) continue;
             entries.push({ date: normalized(cols, 1), status: normalized(cols, 4) });
-        });
+        }
     }
 
-    const summaryCells = $("#StudentCourseDetailDataTable tbody tr").first().find("td");
+    const summaryRow = selectFirst(doc, "#StudentCourseDetailDataTable tbody tr");
+    const summaryCells = summaryRow ? select(summaryRow, "td") : [];
     return {
         entries,
         registrationDate: summaryCells.length >= 5 ? normalized(summaryCells, 4) || null : null,

@@ -34,11 +34,68 @@
  *         description: Internal Server Error
  */
 
-import { NextResponse } from "next/server";
-import * as cheerio from "cheerio";
+import { NextResponse } from "@/hono/next-compat";
+import { loadHtml, select, selectFirst } from "@/lib/html/parsec";
+import type { Node } from "parsec-web";
 import { vitFetch } from "@/lib/vitFetch";
 import { getEventHubCookie } from "@/lib/eventHubAuth";
 import { publicErrorMessage } from "@/lib/publicError";
+
+/** `.find(selector).not(".badge").text()`, concatenated and trimmed. */
+function badgeLessText(root: Node, selector: string): string {
+    return select(root, selector)
+        .filter((node) => !node.matches(".badge"))
+        .map((node) => node.textContent)
+        .join("")
+        .trim();
+}
+
+/**
+ * The options cheerio's `:selected` matches for a <select>: every explicitly
+ * selected option, plus the first option of a single select that has none.
+ */
+function selectedOptions(selectEl: Node): Node[] {
+    const options = select(selectEl, "option");
+    const implicit =
+        !selectEl.hasAttribute("multiple") &&
+        !selectEl.children.some((child) => child.localName === "option" && child.hasAttribute("selected"))
+            ? selectEl.children.find((child) => child.localName === "option")
+            : undefined;
+    return options.filter(
+        (option) => option.hasAttribute("selected") || (implicit !== undefined && option.isSameNode(implicit))
+    );
+}
+
+/** cheerio's `attr("value")`, which mimics the DOM for form controls. */
+function valueAttr(el: Node): string | undefined {
+    const value = el.getAttribute("value");
+    if (value !== undefined) return value;
+    if (el.localName === "option") return el.textContent;
+    if (el.localName === "input" && (el.getAttribute("type") === "radio" || el.getAttribute("type") === "checkbox")) {
+        return "on";
+    }
+    return undefined;
+}
+
+/** Read-only cheerio `.val()` for the element types it supports. */
+function formValue(el: Node): string | string[] | undefined {
+    switch (el.localName) {
+        case "textarea":
+            return el.textContent;
+        case "select": {
+            const selected = selectedOptions(el);
+            return el.hasAttribute("multiple")
+                ? selected.map((option) => option.textContent)
+                : selected[0] ? valueAttr(selected[0]) : undefined;
+        }
+        case "button":
+        case "input":
+        case "option":
+            return valueAttr(el);
+        default:
+            return undefined;
+    }
+}
 
 export async function POST(req: Request) {
     try {
@@ -83,31 +140,31 @@ export async function POST(req: Request) {
         }
 
         const html = await previewRes.text();
-        const $ = cheerio.load(html);
+        const doc = loadHtml(html);
 
         // Extract description details based on actual HTML structure
         let description = '';
         const metaDetails: Record<string, string> = {};
 
-        $('.list-group-item').each((i, el) => {
-            const label = $(el).find('.fw-bold').text().trim();
+        for (const el of select(doc, '.list-group-item')) {
+            const label = select(el, '.fw-bold').map((node) => node.textContent).join('').trim();
             if (label === 'Event Description') {
-                description = $(el).find('span').not('.badge').text().trim();
+                description = badgeLessText(el, 'span');
             } else if (label) {
                 // Extract Participants, Event Date, Event Venue, Event Time, Conducted By
-                let value = $(el).find('span').not('.badge').text().trim();
+                let value = badgeLessText(el, 'span');
                 // Sometimes it's inside a label inside the span
-                const labelText = $(el).find('span label').text().trim();
+                const labelText = select(el, 'span label').map((node) => node.textContent).join('').trim();
                 if (labelText) value = labelText;
                 
                 metaDetails[label] = value;
             }
-        });
+        }
 
         // Extract Total Fees
-        const feeInput = $('#EventFees1');
-        if (feeInput.length) {
-            metaDetails['Total Fees'] = feeInput.val()?.toString() || '0';
+        const feeInput = selectFirst(doc, '#EventFees1');
+        if (feeInput) {
+            metaDetails['Total Fees'] = formValue(feeInput)?.toString() || '0';
         }
 
         // Public poster image URL — the client renders it directly from the

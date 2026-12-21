@@ -1,40 +1,48 @@
-import * as cheerio from "cheerio";
+import { type Container, attr, loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
 
-export function extractKeyValueTable($: cheerio.CheerioAPI, tableSelector = "table.table"): Record<string, string> {
+export function extractKeyValueTable(container: Container, tableSelector = "table.table"): Record<string, string> {
   const result: Record<string, string> = {};
-  $(tableSelector).first().find("tr").each((_, row) => {
-    const cells = $(row).find("td");
+  const table = selectFirst(container, tableSelector);
+  if (!table) return result;
+  for (const row of select(table, "tr")) {
+    const cells = select(row, "td");
     if (cells.length >= 2) {
-      const label = $(cells[0]).text().trim().replace(/\s+/g, " ");
-      const value = $(cells[1]).text().trim();
+      const label = text(cells[0]).replace(/\s+/g, " ");
+      const value = text(cells[1]);
       if (label && value && !label.includes("<") && !value.includes("<")) {
         result[camelCase(label)] = value;
       }
     }
-  });
+  }
   return result;
 }
 
-export function extractBase64Photo($: cheerio.CheerioAPI): string | null {
-  const img = $("img[src^='data:']").first();
-  return img.length ? img.attr("src") || null : null;
+export function extractBase64Photo(container: Container): string | null {
+  const img = selectFirst(container, "img[src^='data:']");
+  if (!img) return null;
+  return attr(img, "src") || null;
 }
 
 export function parseSimpleTable(html: string): { headers: string[]; rows: Record<string, string>[] } {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
   const headers: string[] = [];
   const rows: Record<string, string>[] = [];
-  const $table = $("table").first();
-  $table.find("tr").first().find("th, td").each((_, cell) => {
-    headers.push($(cell).text().trim());
-  });
-  $table.find("tr").slice(1).each((_, row) => {
+  const table = selectFirst(doc, "table");
+  if (!table) return { headers, rows };
+  const trs = select(table, "tr");
+  const firstRow = trs[0];
+  if (firstRow) {
+    for (const cell of select(firstRow, "th, td")) {
+      headers.push(text(cell));
+    }
+  }
+  for (const row of trs.slice(1)) {
     const rowData: Record<string, string> = {};
-    $(row).find("td").each((i, cell) => {
-      rowData[headers[i] || `col${i}`] = $(cell).text().trim();
+    select(row, "td").forEach((cell, i) => {
+      rowData[headers[i] || `col${i}`] = text(cell);
     });
     if (Object.keys(rowData).length > 0) rows.push(rowData);
-  });
+  }
   return { headers, rows };
 }
 

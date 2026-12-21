@@ -1,6 +1,6 @@
-import { NextResponse } from 'next/server';
+import { NextResponse } from "@/hono/next-compat";
 import { getDbPool } from '@/lib/db';
-import * as cheerio from 'cheerio';
+import { attr, loadHtml, nextElement, select, selectFirst, selectText, text } from '@/lib/html/parsec';
 import { vitUrl } from '@/lib/upstreamUrl';
 import { checkRateLimit, rateLimitResponse, getClientIp } from '@/lib/rateLimit';
 import https from 'https';
@@ -68,20 +68,21 @@ function fetchHtml(url: string, redirects = 0): Promise<string> {
  * 3. Legacy VIT page layout (.member-item, .staff-member, ...)
  */
 function extractFaculties(html: string): RosterFaculty[] {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
   const faculties: RosterFaculty[] = [];
 
   // 1. Primary Parser: New VIT Person Grid layout (article.vit-person-card)
-  $('article.vit-person-card').each((i, el) => {
-    const imgLink = $(el).find('a.vit-person-image').first();
-    const nameFromAttr = imgLink.attr('aria-label') || '';
-    const nameFromText = $(el).find('.vit-person-name').first().text().trim();
+  select(doc, 'article.vit-person-card').forEach((el, i) => {
+    const imgLink = selectFirst(el, 'a.vit-person-image');
+    const nameFromAttr = attr(imgLink, 'aria-label') || '';
+    const nameFromText = selectText(el, '.vit-person-name');
     const name = (nameFromAttr || nameFromText).trim();
     if (!name) return;
 
-    const chennaiProfileUrl = imgLink.attr('href') || $(el).find('a.vit-view-profile').first().attr('href') || '';
-    const designation = $(el).find('.vit-designation').first().text().trim() || 'Faculty';
-    const img = $(el).find('img').first().attr('src') || $(el).find('img').first().attr('data-src') || '';
+    const chennaiProfileUrl = attr(imgLink, 'href') || attr(selectFirst(el, 'a.vit-view-profile'), 'href') || '';
+    const designation = selectText(el, '.vit-designation') || 'Faculty';
+    const imgEl = selectFirst(el, 'img');
+    const img = attr(imgEl, 'src') || attr(imgEl, 'data-src') || '';
 
     // Try extracting employee ID from image URL or profile URL if numeric
     const imgIdMatch = img.match(/(?:uploads\/\d{4}\/\d{2}\/)(\d{3,})/);
@@ -102,14 +103,14 @@ function extractFaculties(html: string): RosterFaculty[] {
 
   // 2. Fallback Parser: Elementor Grid (article.exad-post-grid-three)
   if (faculties.length === 0) {
-    $('article.exad-post-grid-three').each((i, el) => {
-      const titleEl = $(el).find('a.exad-post-grid-title').first();
-      const name = titleEl.text().trim();
+    select(doc, 'article.exad-post-grid-three').forEach((el, i) => {
+      const titleEl = selectFirst(el, 'a.exad-post-grid-title');
+      const name = text(titleEl);
       if (!name) return;
 
-      const chennaiProfileUrl = titleEl.attr('href') || '';
-      const designation = $(el).find('.exad-post-grid-category a').first().text().trim() || 'Faculty';
-      const img = $(el).find('figure.exad-post-grid-thumbnail img').attr('src') || '';
+      const chennaiProfileUrl = attr(titleEl, 'href') || '';
+      const designation = selectText(el, '.exad-post-grid-category a') || 'Faculty';
+      const img = attr(selectFirst(el, 'figure.exad-post-grid-thumbnail img'), 'src') || '';
 
       const idMatch = img.match(/(?:uploads\/\d{4}\/\d{2}\/)(\d{3,})/);
       const employeeId = idMatch ? idMatch[1] : '';
@@ -132,16 +133,17 @@ function extractFaculties(html: string): RosterFaculty[] {
 
   // 3. Fallback Parser: Legacy VIT page layout
   if (faculties.length === 0) {
-    $('.member-item, .staff-member, .vc_col-sm-3, .vc_col-sm-4').each((i, el) => {
-      const nameEl = $(el).find('h3, h4').first();
-      const name = nameEl.text().trim();
+    select(doc, '.member-item, .staff-member, .vc_col-sm-3, .vc_col-sm-4').forEach((el, i) => {
+      const nameEl = selectFirst(el, 'h3, h4');
+      const name = text(nameEl);
       if (!name) return;
 
-      const designationEl = nameEl.next('h4, p, h5');
-      const designation = designationEl.text().trim() || 'Faculty';
-      const img = $(el).find('img').attr('src') || '';
-      const profileUrl = $(el).find('a').first().attr('href') || '';
-      const textContent = $(el).text();
+      const next = nameEl ? nextElement(nameEl) : undefined;
+      const designationEl = next && next.matches('h4, p, h5') ? next : undefined;
+      const designation = text(designationEl) || 'Faculty';
+      const img = attr(selectFirst(el, 'img'), 'src') || '';
+      const profileUrl = attr(selectFirst(el, 'a'), 'href') || '';
+      const textContent = el.textContent;
 
       const emailMatch = textContent.match(/[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,4}/);
       const empIdMatch = textContent.match(/Employee ID\s*(\d+)/i);
@@ -176,13 +178,13 @@ function findFacultySubpage(pageUrl: string, html: string): string | null {
   const parent = base.origin + self + '/';
   const candidates = new Set<string>();
 
-  const $ = cheerio.load(html);
-  $('a[href]').each((_i, el) => {
-    const href = $(el).attr('href') || '';
-    if (!href.toLowerCase().includes('faculty')) return;
+  const doc = loadHtml(html);
+  for (const el of select(doc, 'a[href]')) {
+    const href = attr(el, 'href') || '';
+    if (!href.toLowerCase().includes('faculty')) continue;
     try {
       const u = new URL(href, base);
-      if (u.origin !== base.origin) return;
+      if (u.origin !== base.origin) continue;
       const path = u.pathname.replace(/\/+$/, '');
       const last = path.split('/').filter(Boolean).pop() || '';
       const isBareFaculty = path === '/faculty';
@@ -192,7 +194,7 @@ function findFacultySubpage(pageUrl: string, html: string): string | null {
     } catch {
       /* ignore malformed hrefs */
     }
-  });
+  }
 
   const ranked = [...candidates].sort((a, b) => {
     const aIn = a.startsWith(parent) ? 0 : 1;

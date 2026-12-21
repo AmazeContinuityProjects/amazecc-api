@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import { loadHtml, select, selectFirst } from "@/lib/html/parsec";
 import { odDetails, odItem } from "@/types/data/od";
 
 function clean(text: string): string {
@@ -18,27 +18,27 @@ function clean(text: string): string {
  * Empty state is a `.alert-warning` ("No records found.").
  */
 export function parseOdDetails(html: string, semesterId: string): odDetails {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
   const records: odItem[] = [];
 
-  $("#example1 tbody tr").each((_, row) => {
-    const cols = $(row).find("td");
-    if (cols.length < 7) return;
+  for (const row of select(doc, "#example1 tbody tr")) {
+    const cols = select(row, "td");
+    if (cols.length < 7) continue;
     records.push({
-      slNo: clean(cols.eq(0).text()),
-      type: clean(cols.eq(1).text()),
-      reason: clean(cols.eq(2).text()),
-      basis: clean(cols.eq(3).text()),
-      date: clean(cols.eq(4).text()),
-      time: clean(cols.eq(5).text()),
-      remarks: clean(cols.eq(6).text()),
+      slNo: clean(cols[0].textContent),
+      type: clean(cols[1].textContent),
+      reason: clean(cols[2].textContent),
+      basis: clean(cols[3].textContent),
+      date: clean(cols[4].textContent),
+      time: clean(cols[5].textContent),
+      remarks: clean(cols[6].textContent),
     });
-  });
+  }
 
-  const note = clean($("h5.fw-bold.text-primary").first().text()) || null;
+  const note = clean(selectFirst(doc, "h5.fw-bold.text-primary")?.textContent ?? "") || null;
 
   let totalCount = records.length;
-  const badgeText = $("span.badge").first().text();
+  const badgeText = selectFirst(doc, "span.badge")?.textContent ?? "";
   const countMatch = badgeText.match(/Total\s*Count\s*:\s*(\d+)/i);
   if (countMatch) totalCount = parseInt(countMatch[1], 10);
 

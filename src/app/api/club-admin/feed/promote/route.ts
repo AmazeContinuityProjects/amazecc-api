@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse } from "@/hono/next-compat";
 import { getDbPool } from '@/lib/db';
 import { migrateLegacyPromotions } from '@/lib/promoteHash';
 import { checkRateLimit, rateLimitResponse, getClientIp } from '@/lib/rateLimit';

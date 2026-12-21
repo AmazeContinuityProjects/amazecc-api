@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import { loadHtml, select } from "@/lib/html/parsec";
 
 export interface BiometricPunch {
   venue: string;
@@ -30,14 +30,11 @@ export function formatVtopDateIST(date: Date): string {
  * Columns in `table.table-bordered tr`: Sl.No | Venue | Time | Status.
  */
 export function parseBiometricList(html: string): BiometricPunch[] {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
   const biometric: BiometricPunch[] = [];
 
-  $("table.table-bordered tr").each((i, el) => {
-    const cells = $(el)
-      .find("td")
-      .map((_, td) => $(td).text().trim())
-      .get();
+  select(doc, "table.table-bordered tr").forEach((el, i) => {
+    const cells = select(el, "td").map((td) => td.textContent.trim());
 
     if (cells.length !== 4 || i === 0) return;
 
