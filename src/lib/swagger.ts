@@ -23,6 +23,14 @@ const options: swaggerJsdoc.Options = {
   apis: ['./src/app/api/**/*.ts', './src/app/api/**/*.js'],
 };
 
+/**
+ * The spec only depends on the source files, which are fixed for a running
+ * process, but swagger-jsdoc re-globs and re-parses every API route on each
+ * call. That took ~640ms median (2.5s p90) on the deployed instance and blocks
+ * the event loop while it runs, so build it once per process.
+ */
+let cachedSpec: ReturnType<typeof swaggerJsdoc> | undefined;
+
 export const getApiDocs = () => {
-  return swaggerJsdoc(options);
+  return (cachedSpec ??= swaggerJsdoc(options));
 };
