@@ -2,6 +2,7 @@ import VTOPClient from "@/lib/clients/VTOPClient";
 import * as cheerio from "cheerio";
 import { URLSearchParams } from "url";
 import { CourseItem, CGPA } from "@/types/data/marks";
+import { parseMarksHtml } from "@/lib/marksParse";
 
 
 export async function getMarks(cookies: string[] | string, authorizedID: string, csrf: string, semesterId: string, client: ReturnType<typeof VTOPClient>, courseCreditMap: Record<string, number>): Promise<{ courses: CourseItem[]; cgpa: CGPA } | string> {
@@ -25,57 +26,7 @@ export async function getMarks(cookies: string[] | string, authorizedID: string,
             }
         );
 
-        const $$$ = cheerio.load(marksRes.data);
-        const courses: CourseItem[] = [];
-
-        $$$("table.customTable > tbody > tr.tableContent").each((i, row) => {
-            const cols = $$$(row).find("td");
-            if (cols.length < 9) return;
-
-            const courseCode = cols.eq(2).text().trim();
-            const slot = cols.eq(7).text().trim();
-            const isLab = slot.startsWith("L");
-
-            // Prefer the most likely credit key for this component, but fall back to the other if missing.
-            const primaryKey = `${courseCode}(${isLab ? "L" : "T"})`;
-            const creditsValue = courseCreditMap[primaryKey] ?? 0;
-
-            const courseData: CourseItem = {
-                slNo: cols.eq(0).text().trim(),
-                classNbr: cols.eq(1).text().trim(),
-                courseCode,
-                credits: creditsValue,
-                courseTitle: cols.eq(3).text().trim(),
-                courseType: cols.eq(4).text().trim(),
-                courseSystem: cols.eq(5).text().trim(),
-                faculty: cols.eq(6).text().trim().replace(/\s+/g, " "),
-                slot: cols.eq(7).text().trim(),
-                courseMode: cols.eq(8).text().trim(),
-                assessments: [],
-            };
-
-            const nestedTableRow = $$$(row).next("tr.tableContent");
-
-            nestedTableRow
-                .find("table.customTable-level1 > tbody > tr.tableContent-level1")
-                .each((j, assessmentRow) => {
-                    const assessmentCols = $$$(assessmentRow).find("td");
-
-                    courseData.assessments.push({
-                        slNo: assessmentCols.eq(0).find("output").text().trim(),
-                        title: assessmentCols.eq(1).find("output").text().trim(),
-                        maxMark: assessmentCols.eq(2).find("output").text().trim(),
-                        weightagePercent: assessmentCols.eq(3).find("output").text().trim(),
-                        status: assessmentCols.eq(4).find("output").text().trim(),
-                        scoredMark: assessmentCols.eq(5).find("output").text().trim(),
-                        weightageMark: assessmentCols.eq(6).find("output").text().trim(),
-                    });
-                });
-
-            if (courseData.assessments.length > 0) {
-                courses.push(courseData);
-            }
-        });
+        const courses: CourseItem[] = parseMarksHtml(marksRes.data, courseCreditMap);
 
         // const aceGroups = new Map<string, { theory?: CourseItem; lab?: CourseItem }>();
 

@@ -29,6 +29,9 @@ import { parseStudentProfile } from "./student-profile";
 import { parseCurriculum } from "./curriculum";
 import { parseCirculars } from "./circulars";
 import { parseOdDetails } from "./od-details";
+import { parseTimetableHtml } from "../fetchTimeTable";
+import { parseAttendanceHtml } from "../parseAttendance";
+import { parseMarksHtml } from "../marksParse";
 
 const FIXTURES = path.resolve(import.meta.dirname, "../../../tmp-vtop-inspect");
 const SNAPSHOTS = path.resolve(import.meta.dirname, "../../../../vtop-snapshots");
@@ -64,6 +67,15 @@ const CASES: Case[] = [
   { name: "curriculum", file: "curriculum.html", run: parseCurriculum },
   { name: "circulars", file: "circulars.html", run: parseCirculars },
   { name: "od-details", file: "od.html", run: parseOdDetails as unknown as (html: string) => unknown },
+  { name: "timetable/CH20252601", file: "timetable-grid__CH20252601.html", run: parseTimetableHtml },
+  { name: "timetable/CH20252605", file: "timetable-grid__CH20252605.html", run: parseTimetableHtml },
+  { name: "timetable/CH20262701", file: "timetable-grid__CH20262701.html", run: parseTimetableHtml },
+  { name: "attendance/CH20252601", file: "attendance__CH20252601.html", run: parseAttendanceHtml },
+  { name: "attendance/CH20252605", file: "attendance__CH20252605.html", run: parseAttendanceHtml },
+  { name: "attendance/CH20262701", file: "attendance__CH20262701.html", run: parseAttendanceHtml },
+  { name: "marks/CH20252601", file: "marks__CH20252601.html", run: (h) => parseMarksHtml(h, {}) },
+  { name: "marks/CH20252605", file: "marks__CH20252605.html", run: (h) => parseMarksHtml(h, {}) },
+  { name: "marks/CH20262701", file: "marks__CH20262701.html", run: (h) => parseMarksHtml(h, {}) },
 ];
 
 function resolveFixture(file: string): string | null {
