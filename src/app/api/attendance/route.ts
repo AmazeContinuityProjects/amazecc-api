@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { URLSearchParams } from "url";
 import fetchTimetable from "@/lib/fetchTimeTable";
@@ -207,17 +207,21 @@ export async function POST(req: Request) {
 
         // Auto-ingest marks and class enrollment from the verified VTOP session.
         // This replaces the retired /api/marks/sync write path and mirrors Hono.
+        // Runs after the response via after() so DB work never adds latency.
         if (typeof marksRes !== "string") {
-            try {
-                const regNo = String(authorizedID).trim().toUpperCase();
-                await ingestAtAttendance(regNo, marksRes.courses, String(authorizedID));
-            } catch (err: unknown) {
-                // Optional side effect: attendance itself must stay available.
-                console.error(
-                    "[attendance] marks/enrollment ingestion failed:",
-                    err instanceof Error ? err.message : String(err)
-                );
-            }
+            const regNo = String(authorizedID).trim().toUpperCase();
+            const courses = marksRes.courses;
+            after(async () => {
+                try {
+                    await ingestAtAttendance(regNo, courses, String(authorizedID));
+                } catch (err: unknown) {
+                    // Optional side effect: attendance itself must stay available.
+                    console.error(
+                        "[attendance] marks/enrollment ingestion failed:",
+                        err instanceof Error ? err.message : String(err)
+                    );
+                }
+            });
         }
 
         const attendance: attendanceItem[] = parseAttendanceHtml(ttRes.data);
@@ -272,7 +276,7 @@ export async function POST(req: Request) {
         }
 
         const detailedAttendance: attendanceItem[] = await batchAll(
-            mergedAttendance, fetchDetail, 3
+            mergedAttendance, fetchDetail, 8
         );
 
         return NextResponse.json(
