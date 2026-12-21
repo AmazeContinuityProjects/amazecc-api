@@ -1,6 +1,6 @@
 // utils/solveCaptchaClient.js
 import { bitmaps } from "./bitmaps";
-import { createCanvas, loadImage } from "canvas";
+import sharp from "sharp";
 
 type Matrix = number[][];
 type Vector = number[];
@@ -75,16 +75,16 @@ function softmax(vec: Vector): Vector {
 
 export async function solveCaptcha(base64: string): Promise<string> {
     const LABEL_TEXT = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const img = await loadImage(base64);
 
-    const canvas = createCanvas(img.width, img.height);
-    const ctx = canvas.getContext("2d");
+    // Decode to the same RGBA pixel layout ctx.getImageData produced, without
+    // a 2D canvas: the solver only ever reads pixels.
+    const encoded = base64.replace(/^data:[^,]*,/, "");
+    const { data } = await sharp(Buffer.from(encoded, "base64"))
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
 
-    if(!ctx) throw new Error("Failed to get canvas context");
-    ctx.drawImage(img, 0, 0);
-
-    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const charBlocks = getImageBlocks(data);
+    const charBlocks = getImageBlocks(new Uint8ClampedArray(data.buffer, data.byteOffset, data.length));
 
     let result = "";
     for (const block of charBlocks) {
