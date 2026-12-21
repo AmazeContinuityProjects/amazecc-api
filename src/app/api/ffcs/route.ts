@@ -1,6 +1,6 @@
 import { NextResponse } from "@/hono/next-compat";
 import VTOPClient from "@/lib/clients/VTOPClient";
-import * as cheerio from "cheerio";
+import { type Container, attr, loadHtml, nextElement, select, selectFirst, text } from "@/lib/html/parsec";
 import { URLSearchParams } from "url";
 import { parseVtopHtml } from "@/lib/parsers/auto-parse";
 import { parseFeedbackStatus } from "@/lib/parsers/feedback-status";
@@ -30,26 +30,25 @@ async function fetchWishlist(client: ReturnType<typeof VTOPClient>, cookieHeader
     }).toString(),
     { headers }
   );
-  const $ = cheerio.load(initResp.data);
+  const doc = loadHtml(initResp.data);
 
   let semFieldName = "semesterSubId";
-  $("select").each((_, el) => {
-    const name = $(el).attr("name") || $(el).attr("id") || "";
+  for (const el of select(doc, "select")) {
+    const name = attr(el, "name") || attr(el, "id") || "";
     let hasSemOption = false;
-    $(el)
-      .find("option")
-      .each((__, opt) => {
-        const txt = $(opt).text().trim().toLowerCase();
-        if (txt.includes("sem") || txt.includes("fall") || txt.includes("winter") || txt.includes("summer")) hasSemOption = true;
-      });
+    for (const opt of select(el, "option")) {
+      const txt = text(opt).toLowerCase();
+      if (txt.includes("sem") || txt.includes("fall") || txt.includes("winter") || txt.includes("summer")) hasSemOption = true;
+    }
     if (hasSemOption && name) semFieldName = name;
-  });
+  }
 
   const options: { value: string; text: string }[] = [];
-  $(`select[name="${semFieldName}"] option, select[id="${semFieldName}"] option`).each((_, el) => {
-    const v = $(el).attr("value");
-    if (v && v !== "null" && v !== "") options.push({ value: v, text: $(el).text().trim() });
-  });
+  for (const el of select(doc, `select[name="${semFieldName}"] option, select[id="${semFieldName}"] option`)) {
+    // cheerio's attr("value") mimics the DOM: a valueless <option> is worth its text.
+    const v = attr(el, "value") ?? el.textContent;
+    if (v && v !== "null" && v !== "") options.push({ value: v, text: text(el) });
+  }
 
   const semesters: Record<string, unknown> = {};
   for (const opt of options) {
@@ -89,42 +88,43 @@ async function fetchSchedule(client: ReturnType<typeof VTOPClient>, cookieHeader
     }
   );
 
-  const $$$ = cheerio.load(ScheduleRes.data);
+  const doc = loadHtml(ScheduleRes.data);
   const schedule: Schedule = {};
   let currentExamType: string | null = null;
 
-  $$$("table.customTable tr").each((_, row) => {
-    const tds = $$$(row).find("td");
+  for (const row of select(doc, "table.customTable tr")) {
+    const tds = select(row, "td");
 
-    if (tds.length === 1 && $$$(tds[0]).attr("colspan") === "13") {
-      currentExamType = $$$(tds[0]).text().trim();
-      return;
+    if (tds.length === 1 && attr(tds[0], "colspan") === "13") {
+      currentExamType = text(tds[0]);
+      continue;
     }
 
-    if ($$$(row).hasClass("tableHeader")) return;
-    if (!currentExamType) return;
+    if (row.matches(".tableHeader")) continue;
+    const examType = currentExamType;
+    if (!examType) continue;
 
-    if ($$$(row).hasClass("tableContent") && tds.length > 1) {
+    if (row.matches(".tableContent") && tds.length > 1) {
       const item: ExamItem = {
-        courseCode: $$$(tds[1]).text().trim(),
-        courseTitle: $$$(tds[2]).text().trim(),
-        classId: $$$(tds[4]).text().trim(),
-        slot: $$$(tds[5]).text().trim(),
-        examDate: $$$(tds[6]).text().trim(),
-        examSession: $$$(tds[7]).text().trim(),
-        reportingTime: $$$(tds[8]).text().trim(),
-        examTime: $$$(tds[9]).text().trim(),
-        venue: $$$(tds[10]).text().trim(),
-        seatLocation: $$$(tds[11]).text().trim(),
-        seatNo: $$$(tds[12]).text().trim(),
+        courseCode: text(tds[1]),
+        courseTitle: text(tds[2]),
+        classId: text(tds[4]),
+        slot: text(tds[5]),
+        examDate: text(tds[6]),
+        examSession: text(tds[7]),
+        reportingTime: text(tds[8]),
+        examTime: text(tds[9]),
+        venue: text(tds[10]),
+        seatLocation: text(tds[11]),
+        seatNo: text(tds[12]),
       };
 
-      if (!schedule[currentExamType]) {
-        schedule[currentExamType] = [];
+      if (!schedule[examType]) {
+        schedule[examType] = [];
       }
-      (schedule[currentExamType] as ExamItem[]).push(item);
+      (schedule[examType] as ExamItem[]).push(item);
     }
-  });
+  }
 
   return { semester: semesterId, Schedule: schedule };
 }
@@ -136,95 +136,102 @@ function camelCaseQcm(str: string): string {
     .replace(/\s+/g, "");
 }
 
-function extractQcmTables($$: cheerio.CheerioAPI): { caption?: string; headers: string[]; rows: Record<string, string>[] }[] {
+function extractQcmTables(container: Container): { caption?: string; headers: string[]; rows: Record<string, string>[] }[] {
   const tables: { caption?: string; headers: string[]; rows: Record<string, string>[] }[] = [];
 
-  $$("table").each((_, table) => {
-    const $table = $$(table);
-    if ($table.find("table").length > 0 && $table.find("tr").length <= 2) return;
+  for (const table of select(container, "table")) {
+    if (select(table, "table").length > 0 && select(table, "tr").length <= 2) continue;
 
-    const caption = $table.find("caption").first().text().trim() || undefined;
+    const caption = text(selectFirst(table, "caption")) || undefined;
     const headers: string[] = [];
     const rows: Record<string, string>[] = [];
 
-    const $thead = $table.find("thead tr").first();
-    if ($thead.length > 0) {
-      $thead.find("th, td").each((_, cell) => {
-        const text = $$(cell).text().trim();
-        if (text) headers.push(text);
-      });
+    const thead = selectFirst(table, "thead tr");
+    if (thead) {
+      for (const cell of select(thead, "th, td")) {
+        const cellText = text(cell);
+        if (cellText) headers.push(cellText);
+      }
     }
 
     if (headers.length === 0) {
-      const $firstRow = $table.find("tr").first();
-      $firstRow.find("th").each((_, cell) => {
-        const text = $$(cell).text().trim();
-        if (text) headers.push(text);
-      });
-      if (headers.length === 0) {
-        $firstRow.find("td").each((_, cell) => {
-          const text = $$(cell).text().trim();
-          const colspan = $$(cell).attr("colspan");
-          if (text && colspan !== "13" && text.length < 100) headers.push(text);
-        });
+      const firstRow = selectFirst(table, "tr");
+      if (firstRow) {
+        for (const cell of select(firstRow, "th")) {
+          const cellText = text(cell);
+          if (cellText) headers.push(cellText);
+        }
+        if (headers.length === 0) {
+          for (const cell of select(firstRow, "td")) {
+            const cellText = text(cell);
+            const colspan = attr(cell, "colspan");
+            if (cellText && colspan !== "13" && cellText.length < 100) headers.push(cellText);
+          }
+        }
       }
     }
 
     const startSlice = headers.length > 0 ? 1 : 0;
-    const $bodyRows = $table.find("tbody tr").length > 0 ? $table.find("tbody tr") : $table.find("tr").slice(startSlice);
+    const bodyRows = select(table, "tbody tr").length > 0 ? select(table, "tbody tr") : select(table, "tr").slice(startSlice);
 
-    $bodyRows.each((_, row) => {
+    for (const row of bodyRows) {
       const rowData: Record<string, string> = {};
-      $$(row).find("td").each((i, cell) => {
-        const text = $$(cell).text().trim();
-        if (text) rowData[headers[i] || `col${i}`] = text;
+      select(row, "td").forEach((cell, i) => {
+        const cellText = text(cell);
+        if (cellText) rowData[headers[i] || `col${i}`] = cellText;
       });
       if (Object.keys(rowData).length > 0) rows.push(rowData);
-    });
+    }
 
     if (headers.length > 0 && rows.length > 0) {
       tables.push({ caption, headers, rows });
     }
-  });
+  }
 
   return tables;
 }
 
-function extractQcmKeyValuePairs($$: cheerio.CheerioAPI): Record<string, string> {
+function extractQcmKeyValuePairs(container: Container): Record<string, string> {
   const kvPairs: Record<string, string> = {};
 
-  $$("table").each((_, table) => {
-    $$(table).find("tr").each((_, row) => {
-      const cells = $$(row).find("td");
+  for (const table of select(container, "table")) {
+    for (const row of select(table, "tr")) {
+      const cells = select(row, "td");
       if (cells.length === 2) {
-        const label = $$(cells[0]).text().trim().replace(/\s+/g, " ");
-        const value = $$(cells[1]).text().trim();
+        const label = text(cells[0]).replace(/\s+/g, " ");
+        const value = text(cells[1]);
         if (label && value && label !== value && label.length < 80 && !label.startsWith("<")) {
           kvPairs[camelCaseQcm(label)] = value;
         }
       }
-    });
-  });
+    }
+  }
 
-  $$("dl").each((_, dl) => {
-    $$(dl).find("dt").each((_, dt) => {
-      const label = $$(dt).text().trim();
-      const dd = $$(dt).next("dd");
-      const value = dd.text().trim();
+  for (const dl of select(container, "dl")) {
+    for (const dt of select(dl, "dt")) {
+      const label = text(dt);
+      const dd = nextElement(dt);
+      const value = dd && dd.matches("dd") ? text(dd) : "";
       if (label && value) {
         kvPairs[camelCaseQcm(label)] = value;
       }
-    });
-  });
+    }
+  }
 
-  $$(".form-group, .row").each((_, group) => {
-    const label = $$(group).find("label").first().text().trim();
-    const value =
-      $$(group).find("span, .form-control-static, p").first().text().trim() || ($$(group).find("input").first().val() as string);
+  for (const group of select(container, ".form-group, .row")) {
+    const label = text(selectFirst(group, "label"));
+    // cheerio's val() on an input is attr("value"), with "on" for valueless radios/checkboxes.
+    const input = selectFirst(group, "input");
+    let inputValue = attr(input, "value");
+    if (inputValue === undefined) {
+      const type = attr(input, "type");
+      if (type === "radio" || type === "checkbox") inputValue = "on";
+    }
+    const value = text(selectFirst(group, "span, .form-control-static, p")) || inputValue;
     if (label && value && label.length < 80) {
       kvPairs[camelCaseQcm(label)] = String(value);
     }
-  });
+  }
 
   return kvPairs;
 }
@@ -247,14 +254,15 @@ async function fetchQcmView(client: ReturnType<typeof VTOPClient>, cookieHeader:
     { headers }
   );
 
-  const $ = cheerio.load(initRes.data);
-  const pageCsrf = ($('input[name="_csrf"]').val() as string) || csrf;
+  const initDoc = loadHtml(initRes.data);
+  const pageCsrf = attr(selectFirst(initDoc, 'input[name="_csrf"]'), "value") || csrf;
   const semesterIds: { value: string; text: string }[] = [];
 
-  $("#semesterSubId option").each((_, opt) => {
-    const val = $(opt).attr("value") || "";
-    if (val) semesterIds.push({ value: val, text: $(opt).text().trim() });
-  });
+  for (const opt of select(initDoc, "#semesterSubId option")) {
+    // cheerio's attr("value") mimics the DOM: a valueless <option> is worth its text.
+    const val = attr(opt, "value") ?? opt.textContent;
+    if (val) semesterIds.push({ value: val, text: text(opt) });
+  }
 
   const semsToFetch = semesterId ? semesterIds.filter((s) => s.value === semesterId) : semesterIds;
   const allSemesterData: Record<string, unknown> = {};
@@ -274,9 +282,9 @@ async function fetchQcmView(client: ReturnType<typeof VTOPClient>, cookieHeader:
       );
 
       const responseHtml = dataRes.data;
-      const $$ = cheerio.load(responseHtml);
-      const $target = $$("#getStudentLoginForQcm");
-      const parseRoot = $target.length > 0 ? cheerio.load($target.html() || responseHtml) : $$;
+      const responseDoc = loadHtml(responseHtml);
+      const target = selectFirst(responseDoc, "#getStudentLoginForQcm");
+      const parseRoot = target ? loadHtml(target.innerHTML || responseHtml) : responseDoc;
 
       const tables = extractQcmTables(parseRoot);
       const rawKvPairs = extractQcmKeyValuePairs(parseRoot);
@@ -293,14 +301,14 @@ async function fetchQcmView(client: ReturnType<typeof VTOPClient>, cookieHeader:
       }
 
       const messages: string[] = [];
-      parseRoot(".alert, .box-body > p, .callout, .info-box-text").each((_, el) => {
-        const text = parseRoot(el).text().trim();
-        if (text && text.length > 3) messages.push(text);
-      });
+      for (const el of select(parseRoot, ".alert, .box-body > p, .callout, .info-box-text")) {
+        const message = text(el);
+        if (message && message.length > 3) messages.push(message);
+      }
 
       let plainText: string | undefined;
       if (tables.length === 0 && Object.keys(keyValuePairs).length === 0) {
-        const bodyText = parseRoot("body").text().trim() || parseRoot.root().text().trim();
+        const bodyText = text(parseRoot.body) || parseRoot.text.trim();
         const cleaned = bodyText.replace(/\s+/g, " ").trim();
         if (cleaned && cleaned.length > 3) plainText = cleaned;
       }
@@ -442,16 +450,23 @@ export async function POST(req: Request) {
           },
         }
       );
-      const $$$ = cheerio.load(simpleResp.data);
-      const isGiven = (text: string) => !text.toLowerCase().includes("not");
+      const feedbackDoc = loadHtml(simpleResp.data);
+      const feedbackRows = select(feedbackDoc, "tbody tr");
+      const cellText = (rowIndex: number, cellIndex: number): string => {
+        const row = feedbackRows[rowIndex];
+        if (!row) return "";
+        const cell = select(row, "td")[cellIndex];
+        return cell ? cell.textContent : "";
+      };
+      const isGiven = (value: string) => !value.toLowerCase().includes("not");
       feedback = {
         MidSem: {
-          Curriculum: isGiven($$$("tbody tr").eq(0).find("td").eq(1).text()),
-          Course: isGiven($$$("tbody tr").eq(1).find("td").eq(1).text()),
+          Curriculum: isGiven(cellText(0, 1)),
+          Course: isGiven(cellText(1, 1)),
         },
         EndSem: {
-          Curriculum: isGiven($$$("tbody tr").eq(0).find("td").eq(2).text()),
-          Course: isGiven($$$("tbody tr").eq(1).find("td").eq(2).text()),
+          Curriculum: isGiven(cellText(0, 2)),
+          Course: isGiven(cellText(1, 2)),
         },
       };
     }
