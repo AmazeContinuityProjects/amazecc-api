@@ -1,4 +1,5 @@
-import * as cheerio from "cheerio";
+import { type Container, loadHtml, nextElement, select, text } from "@/lib/html/parsec";
+import { parseFragment } from "parsec-web";
 
 /**
  * Test whether an identifier matches the standard VIT registration number format (e.g. 25BLC1081, 21BCE0001).
@@ -60,40 +61,43 @@ export interface StudentProfileData {
 }
 
 export function parseStudentProfile(html: string): StudentProfileData {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
   const profile: StudentProfileData = {};
 
   // 1. Primary VIT Registration Number, Email & Branch from top header card
-  const regNoHeader = $('label[for="no"]').text().trim();
+  const regNoHeader = allText(doc, 'label[for="no"]');
   if (regNoHeader && isRegistrationNumber(regNoHeader)) {
     profile.registerNo = regNoHeader.toUpperCase();
   } else {
     // Check any label containing "REGISTER NUMBER" or "REGISTRATION NUMBER"
-    $("label").each((_, el) => {
-      const text = $(el).text().trim().toUpperCase();
-      if (text.includes("REGISTER NUMBER") || text.includes("REGISTRATION NUMBER") || text.includes("REG NO")) {
+    for (const el of select(doc, "label")) {
+      const labelText = text(el).toUpperCase();
+      if (labelText.includes("REGISTER NUMBER") || labelText.includes("REGISTRATION NUMBER") || labelText.includes("REG NO")) {
+        const next = nextElement(el);
+        const nextLabel = next && next.matches("label") ? text(next) : "";
+        const parent = el.parentNode;
         const candidate =
-          $(el).next("label").text().trim() ||
-          $(el).parent().find('label[for="no"]').text().trim() ||
-          $(el).parent().text().replace(text, "").trim();
+          nextLabel ||
+          (parent ? allText(parent, 'label[for="no"]') : "") ||
+          (parent ? parent.textContent.replace(labelText, "").trim() : "");
         if (candidate && isRegistrationNumber(candidate)) {
           profile.registerNo = candidate.toUpperCase();
         }
       }
-    });
+    }
   }
 
-  const vmail = $('label[for="vmail"]').text().trim();
+  const vmail = allText(doc, 'label[for="vmail"]');
   if (vmail) profile.email ??= vmail;
 
-  const branchHeader = $('label[for="branchno"]').text().trim();
+  const branchHeader = allText(doc, 'label[for="branchno"]');
   if (branchHeader) profile.branch ??= branchHeader;
 
   const parseAddress = (addressHtml: string): Record<string, string> => {
     const addr: Record<string, string> = {};
     const parts = addressHtml.split(/<br\s*\/?>/i);
     for (const part of parts) {
-      const cleaned = $(`<div>${part}</div>`).text().trim();
+      const cleaned = text(parseFragment(part, "div").root);
       if (!cleaned) continue;
       const colonIdx = cleaned.indexOf(":");
       if (colonIdx > 0) {
@@ -105,13 +109,13 @@ export function parseStudentProfile(html: string): StudentProfileData {
     return addr;
   };
 
-  $("table tr").each((_, row) => {
-    const cols = $(row).find("td");
-    if (cols.length < 2) return;
+  for (const row of select(doc, "table tr")) {
+    const cols = select(row, "td");
+    if (cols.length < 2) continue;
 
-    const label = cols.eq(0).text().trim();
-    const value = cols.eq(1).text().trim();
-    const valueHtml = $(cols[1]).html() || "";
+    const label = text(cols[0]);
+    const value = text(cols[1]);
+    const valueHtml = cols[1].innerHTML || "";
 
     const L = label.toUpperCase();
 
@@ -186,7 +190,7 @@ export function parseStudentProfile(html: string): StudentProfileData {
     else if (L.includes("MOTHER ANNUAL INCOME")) { profile.mother ??= {}; profile.mother.annualIncome = value; }
     else if (L.includes("MOTHER DESIGNATION")) { profile.mother ??= {}; profile.mother.designation = value; }
     else if (L.includes("MOTHER ADDRESS")) { profile.mother ??= {}; profile.mother.address = value; }
-  });
+  }
 
   const imgMatch = html.match(/src="(data:[^"]+base64,[^"]+)"/i) || html.match(/src="(data:image[^"]+)"/i);
   if (imgMatch) {
@@ -203,4 +207,12 @@ export function parseStudentProfile(html: string): StudentProfileData {
   }
 
   return profile;
+}
+
+/** Concatenated trimmed text of every match, like jQuery's $(container).find(selector).text().trim(). */
+function allText(container: Container, selector: string): string {
+  return select(container, selector)
+    .map((el) => el.textContent)
+    .join("")
+    .trim();
 }
