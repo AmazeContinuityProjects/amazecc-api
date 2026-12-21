@@ -10,7 +10,8 @@ Target: replace Next.js with Hono on Node (`@hono/node-server`), keeping route-h
 | D3 | Middleware (CORS + security headers, port of `src/proxy.ts`) and startup checks (port of `src/instrumentation.ts`) | `src/hono/middleware.ts`, `src/hono/startup.ts`, `src/server.ts` | ✅ DONE (gate pending) |
 | D4 | Pages: `/` → `/docs`, `/docs` → `https://docs.amazecc.com`, 404 fallback | `src/server.ts` | ✅ DONE (gate pending) |
 | D5 | Tooling: scripts + Dockerfile on the Hono entry | `package.json`, `Dockerfile` | ✅ DONE (gate pending) |
-| D6 | Verification gate | - | tsc OK · vitest 75 passed / 8 skipped · smoke: `/healthz`, `/api/health`, `/api/status`, `OPTIONS` preflight, `POST /api/attendance {}` → 400 |
+| D6 | Verification gate | - | tsc OK · vitest 77 passed / 8 skipped · smoke: `/healthz`, `/api/health`, `/api/status`, `OPTIONS` preflight, `POST /api/attendance {}` → 400 |
+| D7 | Retire the Next app shell and dependencies | deleted `src/app` pages/`docs` UI, `src/proxy.ts`, `next.config.ts`, `next-env.d.ts`, `postcss.config.mjs`, `src/lib/utils.ts`; `tsconfig.json`, `eslint.config.mjs`, `package.json`, `pnpm-lock.yaml` | ✅ DONE (gate pending) |
 
 ## Notes
 

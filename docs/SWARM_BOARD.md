@@ -15,3 +15,6 @@ Post-remediation gate: tsc OK, vitest 77 passed / 8 skipped, `GET /api/admin/use
 
 **[5 | 2026-12-21] DONE_VERIFIED → D4 resolved — SubQ Savant**
 User decision: `/docs` redirects to docs.amazecc.com. Verified: `/` → 302 `/docs`, `/docs` → 302 `https://docs.amazecc.com/`, unknown path → 404, `/api/health` → 200.
+
+**[6 | 2026-12-21] DONE_VERIFIED → D7 cleanup — SubQ Savant**
+Next app shell deleted (pages, docs UI, proxy, configs), UI/Next dependencies removed, eslint moved to typescript-eslint. Gate: tsc OK, vitest 77 passed / 8 skipped, eslint clean on the Hono files.
