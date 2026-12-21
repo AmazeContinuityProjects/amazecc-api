@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import { URLSearchParams } from "url";
-import * as cheerio from "cheerio";
+import { attr, closest, collapse, loadHtml, nextElement, select, selectFirst, selectValue, text } from "@/lib/html/parsec";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { parseVtopHtml } from "@/lib/parsers/auto-parse";
 
@@ -48,28 +48,28 @@ async function postPage(
 }
 
 function parseDues(html: string) {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
 
   const pick = (label: string) => {
     let val = "";
-    $("b").each((_, el) => {
-      if (val) return;
-      const t = $(el).text().replace(/\s+/g, " ").trim();
+    for (const el of select(doc, "b")) {
+      if (val) break;
+      const t = collapse(el);
       if (t.toUpperCase().startsWith(label)) {
-        const col = $(el).closest("div");
-        const next = col.next();
-        const candidate = next.text().replace(/^:\s*/, "").replace(/\s+/g, " ").trim();
+        const col = closest(el, "div");
+        const next = col ? nextElement(col) : undefined;
+        const candidate = next ? next.textContent.replace(/^:\s*/, "").replace(/\s+/g, " ").trim() : "";
         if (candidate) val = candidate;
       }
-    });
+    }
     return clean(val);
   };
 
-  const infoCells = $("div.container .row .text-primary b");
-  const regNo = pick("REGISTER NUMBER") || clean($(infoCells[0]).text().replace(/^:\s*/, ""));
-  const name = pick("STUDENT NAME") || clean($(infoCells[1]).text().replace(/^:\s*/, ""));
-  const programme = pick("PROGRAMME") || clean($(infoCells[2]).text().replace(/^:\s*/, ""));
-  const campus = pick("CAMPUS") || clean($(infoCells[3]).text().replace(/^:\s*/, ""));
+  const infoCells = select(doc, "div.container .row .text-primary b");
+  const regNo = pick("REGISTER NUMBER") || clean(infoCells[0]?.textContent.replace(/^:\s*/, ""));
+  const name = pick("STUDENT NAME") || clean(infoCells[1]?.textContent.replace(/^:\s*/, ""));
+  const programme = pick("PROGRAMME") || clean(infoCells[2]?.textContent.replace(/^:\s*/, ""));
+  const campus = pick("CAMPUS") || clean(infoCells[3]?.textContent.replace(/^:\s*/, ""));
 
   const studentInfo =
     regNo || name || programme || campus
@@ -81,23 +81,24 @@ function parseDues(html: string) {
         }
       : undefined;
 
-  const msgEl = $("font[color='green'], font[color='Green']");
+  const msgEls = select(doc, "font[color='green'], font[color='Green']");
   let message: string | undefined;
-  if (msgEl.length) {
-    msgEl.find("script, style").remove();
-    message = clean(msgEl.text());
+  if (msgEls.length) {
+    for (const el of msgEls) {
+      for (const junk of select(el, "script, style")) junk.remove();
+    }
+    message = clean(msgEls.map((el) => el.textContent).join(""));
   }
   if (!message) {
-    const bodyText = $("body").text().replace(/\s+/g, " ").trim();
+    const bodyText = (doc.body?.textContent ?? "").replace(/\s+/g, " ").trim();
     const m = bodyText.match(/(There is no payment dues[^!.]*[!.]?)/i);
     if (m) message = clean(m[1]);
   }
 
   // Data tables for dues (ignore layout/modal tables with no meaningful headers/rows)
-  const hasDuesTable = $("table").toArray().some((t) => {
-    const $t = $(t);
-    const headerText = $t.find("tr").first().text().toLowerCase();
-    return /invoice|amount|due|fee|balance/.test(headerText) && $t.find("tr").length > 1;
+  const hasDuesTable = select(doc, "table").some((t) => {
+    const headerText = (selectFirst(t, "tr")?.textContent ?? "").toLowerCase();
+    return /invoice|amount|due|fee|balance/.test(headerText) && select(t, "tr").length > 1;
   });
   const hasDues = message ? false : hasDuesTable;
 
@@ -109,37 +110,36 @@ function parseDues(html: string) {
 }
 
 function parseReceiptsList(html: string) {
-  const $ = cheerio.load(html);
-  const $table = $("table.table-bordered").first();
+  const doc = loadHtml(html);
+  const table = selectFirst(doc, "table.table-bordered");
   const receipts: Array<Record<string, string>> = [];
-  if (!$table.length) return { receipts };
+  if (!table) return { receipts };
 
-  $table
-    .find("tr")
-    .slice(1)
-    .each((_, row) => {
-      const cells = $(row).find("td");
-      if (cells.length < 4) return;
-      const receiptNumber = clean($(cells[0]).text());
-      if (!receiptNumber) return;
+  for (const row of select(table, "tr").slice(1)) {
+    const cells = select(row, "td");
+    if (cells.length < 4) continue;
+    const receiptNumber = clean(cells[0]?.textContent);
+    if (!receiptNumber) continue;
 
-      const actionCell = $(cells[4]);
-      const onclick = actionCell.find("button").attr("onclick") || "";
-      const keyMatch = onclick.match(/doDuplicateReceipt\(['\"]([^'\"]+)['\"]\)/);
-      const receiptKey = keyMatch ? clean(keyMatch[1]) : undefined;
-      const applicationNumber = clean(actionCell.find("input[name='applno']").val() as string);
-      const campusCode = clean($(cells[3]).text());
-      const amount = clean($(cells[2]).text());
-      const date = clean($(cells[1]).text());
+    const actionCell = cells[4];
+    const onclick = (actionCell && attr(selectFirst(actionCell, "button"), "onclick")) || "";
+    const keyMatch = onclick.match(/doDuplicateReceipt\(['"]([^'"]+)['"]\)/);
+    const receiptKey = keyMatch ? clean(keyMatch[1]) : undefined;
+    const applicationNumber = clean(
+      actionCell ? attr(selectFirst(actionCell, "input[name='applno']"), "value") : undefined
+    );
+    const campusCode = clean(cells[3]?.textContent);
+    const amount = clean(cells[2]?.textContent);
+    const date = clean(cells[1]?.textContent);
 
-      const receipt: Record<string, string> = { receiptNumber };
-      if (date) receipt.date = date;
-      if (amount) receipt.amount = amount;
-      if (campusCode) receipt.campusCode = campusCode;
-      // Use the receipt key for detail lookups when available (matches VTOP action), else fall back.
-      if (receiptKey || applicationNumber) receipt.applNo = receiptKey || applicationNumber!;
-      receipts.push(receipt);
-    });
+    const receipt: Record<string, string> = { receiptNumber };
+    if (date) receipt.date = date;
+    if (amount) receipt.amount = amount;
+    if (campusCode) receipt.campusCode = campusCode;
+    // Use the receipt key for detail lookups when available (matches VTOP action), else fall back.
+    if (receiptKey || applicationNumber) receipt.applNo = receiptKey || applicationNumber!;
+    receipts.push(receipt);
+  }
 
   return { receipts };
 }
@@ -177,21 +177,19 @@ function normalizeHeader(h: string): string {
 }
 
 function parseWallet(html: string) {
-  const $ = cheerio.load(html);
-  const tables = $("table.table-bordered");
+  const doc = loadHtml(html);
+  const tables = select(doc, "table.table-bordered");
   const ledgers: Array<Record<string, string>[]> = [[], []];
 
-  tables.each((idx, table) => {
+  tables.forEach((table, idx) => {
     if (idx > 1) return;
-    const $table = $(table);
     const headers: string[] = [];
-    $table
-      .find("tr")
-      .first()
-      .find("th, td")
-      .each((_, cell) => {
-        headers.push(normalizeHeader($(cell).text()));
-      });
+    const headerRow = selectFirst(table, "tr");
+    if (headerRow) {
+      for (const cell of select(headerRow, "th, td")) {
+        headers.push(normalizeHeader(text(cell)));
+      }
+    }
 
     const findCol = (...needles: string[]) =>
       headers.findIndex((h) => needles.every((n) => h.includes(n)));
@@ -208,73 +206,72 @@ function parseWallet(html: string) {
     };
     const hasHeaderMap = col.date >= 0 || col.amount >= 0 || col.balance >= 0;
 
-    $table
-      .find("tr")
-      .slice(1)
-      .each((_, row) => {
-        const cells = $(row).find("td");
-        if (!cells.length) return;
-        const get = (i: number) => (i >= 0 ? clean($(cells[i]).text()) : undefined);
-        const entry: Record<string, string> = {};
-        if (hasHeaderMap) {
-          const date = get(col.date) ?? get(0);
-          const receipt = get(col.receipt) ?? get(1);
-          const type = get(col.type) ?? get(2);
-          const amount = get(col.amount) ?? get(3);
-          const refundAmount = get(col.refundAmount) ?? get(4);
-          const balance = get(col.balance) ?? get(5);
-          const refundDate = get(col.refundDate) ?? get(6);
-          const particulars = get(col.particulars);
-          if (date) entry.transactionDate = date;
-          if (receipt) entry.receiptNumber = receipt;
-          if (type) entry.transactionType = type;
-          if (amount) entry.amount = amount;
-          if (refundAmount) entry.refundAmount = refundAmount;
-          if (balance) entry.bookBalanceAmount = balance;
-          if (refundDate) entry.refundDate = refundDate;
-          if (particulars) entry.particulars = particulars;
-        } else if (cells.length >= 7) {
-          const [date, receipt, type, amount, refundAmount, balance, refundDate] = [
-            0, 1, 2, 3, 4, 5, 6,
-          ].map((i) => clean($(cells[i]).text()));
-          if (date) entry.transactionDate = date;
-          if (receipt) entry.receiptNumber = receipt;
-          if (type) entry.transactionType = type;
-          if (amount) entry.amount = amount;
-          if (refundAmount) entry.refundAmount = refundAmount;
-          if (balance) entry.bookBalanceAmount = balance;
-          if (refundDate) entry.refundDate = refundDate;
-        }
-        if (Object.keys(entry).length) ledgers[idx].push(entry);
-      });
+    for (const row of select(table, "tr").slice(1)) {
+      const cells = select(row, "td");
+      if (!cells.length) continue;
+      const get = (i: number) => (i >= 0 ? clean(cells[i]?.textContent) : undefined);
+      const entry: Record<string, string> = {};
+      if (hasHeaderMap) {
+        const date = get(col.date) ?? get(0);
+        const receipt = get(col.receipt) ?? get(1);
+        const type = get(col.type) ?? get(2);
+        const amount = get(col.amount) ?? get(3);
+        const refundAmount = get(col.refundAmount) ?? get(4);
+        const balance = get(col.balance) ?? get(5);
+        const refundDate = get(col.refundDate) ?? get(6);
+        const particulars = get(col.particulars);
+        if (date) entry.transactionDate = date;
+        if (receipt) entry.receiptNumber = receipt;
+        if (type) entry.transactionType = type;
+        if (amount) entry.amount = amount;
+        if (refundAmount) entry.refundAmount = refundAmount;
+        if (balance) entry.bookBalanceAmount = balance;
+        if (refundDate) entry.refundDate = refundDate;
+        if (particulars) entry.particulars = particulars;
+      } else if (cells.length >= 7) {
+        const [date, receipt, type, amount, refundAmount, balance, refundDate] = [
+          0, 1, 2, 3, 4, 5, 6,
+        ].map((i) => clean(cells[i]?.textContent));
+        if (date) entry.transactionDate = date;
+        if (receipt) entry.receiptNumber = receipt;
+        if (type) entry.transactionType = type;
+        if (amount) entry.amount = amount;
+        if (refundAmount) entry.refundAmount = refundAmount;
+        if (balance) entry.bookBalanceAmount = balance;
+        if (refundDate) entry.refundDate = refundDate;
+      }
+      if (Object.keys(entry).length) ledgers[idx].push(entry);
+    }
   });
 
   return { ledgerINR: ledgers[0], ledgerUSD: ledgers[1] };
 }
 
 function parseBank(html: string) {
-  const $ = cheerio.load(html);
-  const form = $("#bankInfoStudentForm");
+  const doc = loadHtml(html);
+  const form = selectFirst(doc, "#bankInfoStudentForm");
   const values: Record<string, string> = {};
 
-  form.find("input, select").each((_, el) => {
-    const name = ($(el).attr("name") || "").trim();
-    if (!name) return;
-    const tag = ($(el).prop("tagName") || "").toLowerCase();
-    let val = "";
-    if (tag === "select") val = String($(el).val() || "");
-    else val = String($(el).attr("value") || $(el).val() || "");
-    const c = clean(val);
-    if (c) values[name] = c;
-  });
+  if (form) {
+    for (const el of select(form, "input, select")) {
+      const name = (attr(el, "name") || "").trim();
+      if (!name) continue;
+      const tag = (el.localName || "").toLowerCase();
+      let val = "";
+      if (tag === "select") val = String(selectValue(el) || "");
+      else val = String(attr(el, "value") || "");
+      const c = clean(val);
+      if (c) values[name] = c;
+    }
+  }
 
-  const bankDetailsDiv = $("#ifscCodeBkFrag");
+  const bankDetailsDiv = selectFirst(doc, "#ifscCodeBkFrag");
   const lines: string[] = [];
-  if (bankDetailsDiv.length) {
-    bankDetailsDiv.find("b").each((_, el) => {
-      const t = clean($(el).text());
+  if (bankDetailsDiv) {
+    for (const el of select(bankDetailsDiv, "b")) {
+      const t = clean(text(el));
       if (t) lines.push(t);
-    });
+    }
   }
 
   const pick = (...keys: string[]) => keys.map((k) => values[k]).find(Boolean);

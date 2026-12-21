@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import { attr, loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
 
 export interface ProctorData {
   title: string;
@@ -7,25 +7,23 @@ export interface ProctorData {
 }
 
 export function parseProctor(html: string): ProctorData {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
   const result: ProctorData = {
-    title: $("h3.box-title b").first().text().trim(),
+    title: text(selectFirst(doc, "h3.box-title b")),
     photoBase64: null,
     details: {},
   };
 
-  const img = $("table.table img[src^='data:']").first();
-  if (img.length) {
-    result.photoBase64 = img.attr("src") || null;
+  const img = selectFirst(doc, "table.table img[src^='data:']");
+  if (img) {
+    result.photoBase64 = attr(img, "src") || null;
   }
 
-  $("table.table tr").each((_, row) => {
-    const cells = $(row).find("td");
-    const labelCell = cells.first();
-    const valueCell = cells.eq(1);
-    if (cells.length >= 2 && labelCell.length && valueCell.length) {
-      const label = labelCell.text().trim().replace(/\s+/g, " ");
-      const value = valueCell.text().trim();
+  for (const row of select(doc, "table.table tr")) {
+    const cells = select(row, "td");
+    if (cells.length >= 2) {
+      const label = text(cells[0]).replace(/\s+/g, " ");
+      const value = text(cells[1]);
       if (label && value) {
         if (label.toLowerCase().includes("faculty name")) {
           result.details["name"] = value;
@@ -40,7 +38,7 @@ export function parseProctor(html: string): ProctorData {
         }
       }
     }
-  });
+  }
 
   return result;
 }

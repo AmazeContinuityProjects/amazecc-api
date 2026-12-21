@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
-import * as cheerio from "cheerio";
+import { NextResponse } from "@/hono/next-compat";
+import { attr, closest, loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
+import type { Node } from "parsec-web";
 import LMSClient from "@/lib/clients/LMSClient";
 
 
@@ -78,8 +79,8 @@ async function ScrapeLMS(username: string, password: string): Promise<Assingment
         const getRes = await LMSClient.get("/login/index.php");
         const cookies = getRes.headers["set-cookie"]?.join("; ") || "";
 
-        const $ = cheerio.load(getRes.data);
-        const token = $('input[name="logintoken"]').val() || "";
+        const loginDoc = loadHtml(getRes.data);
+        const token = attr(selectFirst(loginDoc, 'input[name="logintoken"]'), "value") || "";
 
         const formData = new URLSearchParams();
         formData.append("logintoken", token.toString());
@@ -145,11 +146,12 @@ async function ScrapeLMS(username: string, password: string): Promise<Assingment
                         headers: { Cookie: loginCookies }
                     });
 
-                    const $ = cheerio.load(eventRes.data);
+                    const eventDoc = loadHtml(eventRes.data);
 
-                    const courseLink = $("ol.breadcrumb li.breadcrumb-item a")
-                        .first()
-                        .attr("href");
+                    const courseLink = attr(
+                        selectFirst(eventDoc, "ol.breadcrumb li.breadcrumb-item a"),
+                        "href"
+                    );
 
                     let teachers: string[] = [];
 
@@ -167,23 +169,25 @@ async function ScrapeLMS(username: string, password: string): Promise<Assingment
                         }
                     }
 
-                    const courseCodeFull = $("ol.breadcrumb li.breadcrumb-item a")
-                        .first()
-                        .text()
-                        .trim();
-                    const courseNameFull = $("ol.breadcrumb li.breadcrumb-item a")
-                        .first()
-                        .attr("title") || "";
-                    const assignmentName = $("h1.h2").first().text().trim();
+                    const courseCodeFull = text(
+                        selectFirst(eventDoc, "ol.breadcrumb li.breadcrumb-item a")
+                    );
+                    const courseNameFull = attr(
+                        selectFirst(eventDoc, "ol.breadcrumb li.breadcrumb-item a"),
+                        "title"
+                    ) || "";
+                    const assignmentName = text(selectFirst(eventDoc, "h1.h2"));
                     const name = `${courseCodeFull}/${courseNameFull}/${assignmentName}`;
 
-                    const dueText = $('div.activity-dates strong:contains("Due:")')
-                        .parent()
-                        .text()
+                    const dueText = parentText(
+                        select(eventDoc, "div.activity-dates strong").filter((el) =>
+                            domText(el).includes("Due:")
+                        )
+                    )
                         .replace("Due:", "")
                         .trim();
 
-                    const isDone = $('[data-region="completion-info"] button.btn-success').length > 0;
+                    const isDone = select(eventDoc, '[data-region="completion-info"] button.btn-success').length > 0;
 
                     return {
                         name,
@@ -213,40 +217,95 @@ async function ScrapeLMS(username: string, password: string): Promise<Assingment
 }
 
 function extractCalendarEvents(html: string) {
-    const $ = cheerio.load(html);
+    const doc = loadHtml(html);
     const events: Array<Record<string, unknown>> = [];
 
-    $("td.day.hasevent").each((i, el) => {
-        const day = $(el).data("day");
-        const month = $(el).find("a[data-day]").data("month") || null;
-        const year = $(el).find("a[data-day]").data("year") || null;
+    for (const el of select(doc, "td.day.hasevent")) {
+        const day = dataValue(el, "day");
+        const dayLink = selectFirst(el, "a[data-day]");
+        const month = dataValue(dayLink, "month") || null;
+        const year = dataValue(dayLink, "year") || null;
 
         const dayEvents: Array<Record<string, unknown>> = [];
 
-        $(el)
-            .find('[data-region="event-item"] a[data-action="view-event"]')
-            .each((j, ev) => {
-                const title = $(ev).find(".eventname").text().trim();
-                const link = $(ev).attr("href");
-                dayEvents.push({ title, link });
-            });
+        for (const ev of select(el, '[data-region="event-item"] a[data-action="view-event"]')) {
+            const title = select(ev, ".eventname").map(domText).join("").trim();
+            const link = attr(ev, "href");
+            dayEvents.push({ title, link });
+        }
 
         events.push({ day, month, year, events: dayEvents });
-    });
+    }
 
     return events;
 }
 
 
 function extractTeacherForModule(courseHTML: string, moduleId: string): string[] {
-    const $ = cheerio.load(courseHTML);
+    const doc = loadHtml(courseHTML);
 
-    const moduleEl = $(`#module-${moduleId}`);
-    if (!moduleEl.length) return [];
-    const sectionEl = moduleEl.closest('li[id^="section-"]');
-    if (!sectionEl.length) return [];
-    const sectionTitle = sectionEl.find("h3.sectionname").first().text().trim();
+    const moduleEl = selectFirst(doc, `#module-${moduleId}`);
+    if (!moduleEl) return [];
+    const sectionEl = closest(moduleEl, 'li[id^="section-"]');
+    if (!sectionEl) return [];
+    const sectionTitle = text(selectFirst(sectionEl, "h3.sectionname"));
     if (!sectionTitle) return [];
     const match = sectionTitle.match(/^(Dr\.?\s+[A-Za-z.\s]+)/i);
     return match ? [(match[1] ?? "Unknown").trim()] : [sectionTitle];
+}
+
+type DataValue = string | number | boolean | null | undefined;
+
+/** Reads a data-* attribute with cheerio's jQuery-style value coercion. */
+function dataValue(node: Node | undefined, name: string): DataValue {
+    const raw = attr(node, `data-${name}`);
+    if (raw === undefined) return undefined;
+    if (raw === "null") return null;
+    if (raw === "true") return true;
+    if (raw === "false") return false;
+    const num = Number(raw);
+    if (raw === String(num)) return num;
+    if (/^\{[^]*\}$|^\[[^]*\]$/.test(raw)) {
+        try {
+            return JSON.parse(raw) as DataValue;
+        } catch {
+            /* Ignore */
+        }
+    }
+    return raw;
+}
+
+/**
+ * cheerio's `.parent().text()`: each node's parent, deduplicated in
+ * first-seen order, with their text contents concatenated.
+ */
+function parentText(nodes: Node[]): string {
+    const parents: Node[] = [];
+    for (const node of nodes) {
+        const parent = node.parentNode;
+        if (!parent || parent.nodeType === 9) continue;
+        // Parsec hands out a fresh wrapper per access, so compare node
+        // identity rather than object identity.
+        if (!parents.some((existing) => existing.isSameNode(parent))) {
+            parents.push(parent);
+        }
+    }
+    let result = "";
+    for (const parent of parents) result += domText(parent);
+    return result;
+}
+
+/** Text as cheerio's `.text()` sees it: textContent, with <br> as a newline. */
+function domText(node: Node): string {
+    switch (node.nodeType) {
+        case 1:
+            if (node.localName === "br") return "\n";
+            return node.childNodes.map(domText).join("");
+        case 3:
+            return node.textContent;
+        case 4:
+            return node.childNodes.map(domText).join("");
+        default:
+            return "";
+    }
 }

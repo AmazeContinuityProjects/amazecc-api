@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse } from "@/hono/next-compat";
 import { getDbPool } from '@/lib/db';
 import { s3 } from '@/lib/clients/s3';
 import { GetObjectCommand } from '@aws-sdk/client-s3';

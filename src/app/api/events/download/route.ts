@@ -34,7 +34,7 @@
  *         description: Internal Server Error
  */
 
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import { vitFetch } from "@/lib/vitFetch";
 import { getEventHubCookie } from "@/lib/eventHubAuth";
 import { eventHubUrl } from "@/lib/upstreamUrl";

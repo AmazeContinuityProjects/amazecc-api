@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import { loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
 
 export interface ContactCard {
   office: string;
@@ -12,23 +12,21 @@ export interface ContactData {
 }
 
 export function parseContact(html: string): ContactData {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
   const result: ContactData = {
-    title: $("strong.fw-bold.h2").first().text().trim(),
+    title: text(selectFirst(doc, "strong.fw-bold.h2")),
     contacts: [],
   };
 
-  $(".card.rounded-3.shadow").each((_, card) => {
-    const $card = $(card);
-    const office = $card.find(".card-header strong").text().trim();
-    const descEl = $card.find(".card-body p").first();
-    const emailEl = $card.find(".card-body p.text-success");
-    const description = descEl.text().trim();
-    const email = emailEl.length ? emailEl.text().trim() : null;
+  for (const card of select(doc, ".card.rounded-3.shadow")) {
+    const office = text(selectFirst(card, ".card-header strong"));
+    const description = text(selectFirst(card, ".card-body p"));
+    const emailEl = selectFirst(card, ".card-body p.text-success");
+    const email = emailEl ? text(emailEl) : null;
     if (office) {
       result.contacts.push({ office, description, email });
     }
-  });
+  }
 
   return result;
 }

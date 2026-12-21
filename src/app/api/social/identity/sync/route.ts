@@ -45,7 +45,7 @@
  *         description: VTOP unreachable, or the semester list could not be parsed
  */
 
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import { URLSearchParams } from "url";
 import VTOPClient, { getVtopReferer } from "@/lib/clients/VTOPClient";
 import { parseStudentProfile } from "@/lib/parsers/student-profile";

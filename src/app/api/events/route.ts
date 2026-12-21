@@ -30,8 +30,8 @@
  *         description: Internal Server Error
  */
 
-import { NextResponse } from "next/server";
-import * as cheerio from "cheerio";
+import { NextResponse } from "@/hono/next-compat";
+import { attr, loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
 import { vitFetch } from "@/lib/vitFetch";
 import { publicErrorMessage } from "@/lib/publicError";
 
@@ -49,15 +49,14 @@ export async function GET() {
         }
 
         const html = await response.text();
-        const $ = cheerio.load(html);
+        const doc = loadHtml(html);
         const extractedEvents: unknown[] = [];
 
-        $('#events .card').each((i, card) => {
-            const $card = $(card);
-            const title = $card.find('.card-title span').first().text().trim();
-            const eid = $card.find('button[name="eid"]').attr('value') || '';
+        for (const card of select(doc, '#events .card')) {
+            const title = text(selectFirst(card, '.card-title span'));
+            const eid = attr(selectFirst(card, 'button[name="eid"]'), 'value') || '';
 
-            if (!title || !eid) return;
+            if (!title || !eid) continue;
 
             let eligibility = '';
             let type = '';
@@ -67,8 +66,8 @@ export async function GET() {
             let posterUrl = '';
 
             // Extract poster image: search raw card HTML for any image URL pattern
-            const cardInner = $card.html() || '';
-            const cardOuter = $.html($card) || $('<div>').append($card.clone()).html() || cardInner;
+            const cardInner = card.innerHTML || '';
+            const cardOuter = card.outerHTML || cardInner;
             const searchHtml = cardOuter + cardInner;
 
             const imgSrcMatch = searchHtml.match(/<img[^>]+src=["']([^"']+)["']/i);
@@ -85,22 +84,22 @@ export async function GET() {
                     : `https://eventhubcc.vit.ac.in/EventHub/${posterUrl}`;
             }
 
-            $card.find('div').each((j, div) => {
-                const divHtml = $(div).html() || '';
-                const text = $(div).text().trim();
+            for (const div of select(card, 'div')) {
+                const divHtml = div.innerHTML || '';
+                const divText = text(div);
 
                 if (divHtml.includes('fa-people-carry-box') || divHtml.includes('fa-user-large')) {
-                    eligibility = text;
-                } else if (text.startsWith('(') && text.endsWith(')')) {
-                    type = text.replace('(', '').replace(')', '');
+                    eligibility = divText;
+                } else if (divText.startsWith('(') && divText.endsWith(')')) {
+                    type = divText.replace('(', '').replace(')', '');
                 } else if (divHtml.includes('fa-calendar-days')) {
-                    date = text;
+                    date = divText;
                 } else if (divHtml.includes('fa-map-location-dot')) {
-                    location = text;
+                    location = divText;
                 } else if (divHtml.includes('fa-indian-rupee-sign')) {
-                    price = text;
+                    price = divText;
                 }
-            });
+            }
 
             extractedEvents.push({
                 eid,
@@ -112,7 +111,7 @@ export async function GET() {
                 price,
                 posterUrl
             });
-        });
+        }
 
         return NextResponse.json(extractedEvents, { status: 200 });
     } catch (err: unknown) {

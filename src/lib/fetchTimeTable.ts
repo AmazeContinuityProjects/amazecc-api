@@ -1,4 +1,5 @@
-import * as cheerio from "cheerio";
+import { collapse, loadHtml, select } from "@/lib/html/parsec";
+import type { Node } from "parsec-web";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { URLSearchParams } from "url";
 import { courseItem } from "@/types/data/attendance";
@@ -16,8 +17,8 @@ import { courseItem } from "@/types/data/attendance";
  */
 
 /** Collapse stacked block whitespace ("<p>A</p><p>B</p>" -> "A B") and trim. */
-function clean(value: cheerio.Cheerio<any>): string {
-    return value.text().replace(/\s+/g, " ").trim();
+function clean(value: Node | undefined): string {
+    return collapse(value);
 }
 
 /** Pull the parenthesised component type, e.g. " Theory Only " from "( Theory Only )". */
@@ -28,34 +29,32 @@ function componentType(courseCell: string): string {
 
 /** Parse the /vtop/processViewTimeTable response course-info table. */
 export function parseTimetableHtml(html: string): courseItem[] {
-    const $$$ = cheerio.load(html);
+    const doc = loadHtml(html);
     const courseInfo: courseItem[] = [];
-    $$$("table.table").each((i, table) => {
-        $$$(table)
-            .find("tbody tr")
-            .each((j, row) => {
-                const cells = $$$(row).find("td");
-                const courseCell = clean($$$(cells[2]));
-                // Data rows carry >= 9 cells; headers use <th> and summary rows (e.g.
-                // "Total Number Of Credits") collapse to a single <td>.
-                if (cells.length < 9 || !courseCell) return;
+    for (const table of select(doc, "table.table")) {
+        for (const row of select(table, "tbody tr")) {
+            const cells = select(row, "td");
+            const courseCell = clean(cells[2]);
+            // Data rows carry >= 9 cells; headers use <th> and summary rows (e.g.
+            // "Total Number Of Credits") collapse to a single <td>.
+            if (cells.length < 9 || !courseCell) continue;
 
-                const slotVenueCell = clean($$$(cells[7]));
-                const typeLabel = componentType(courseCell);
-                const isLab = /^L/i.test(slotVenueCell) || /lab/i.test(typeLabel);
+            const slotVenueCell = clean(cells[7]);
+            const typeLabel = componentType(courseCell);
+            const isLab = /^L/i.test(slotVenueCell) || /lab/i.test(typeLabel);
 
-                courseInfo.push({
-                    slNo: clean($$$(cells[0])),
-                    course: courseCell,
-                    courseCode: (courseCell.split(" ")[0] || "") + (isLab ? "(L)" : "(T)"),
-                    LTPJC: clean($$$(cells[3])),
-                    category: clean($$$(cells[4])),
-                    classId: clean($$$(cells[6])),
-                    slotVenue: slotVenueCell,
-                    facultyDetails: clean($$$(cells[8])),
-                });
+            courseInfo.push({
+                slNo: clean(cells[0]),
+                course: courseCell,
+                courseCode: (courseCell.split(" ")[0] || "") + (isLab ? "(L)" : "(T)"),
+                LTPJC: clean(cells[3]),
+                category: clean(cells[4]),
+                classId: clean(cells[6]),
+                slotVenue: slotVenueCell,
+                facultyDetails: clean(cells[8]),
             });
-    });
+        }
+    }
 
     return courseInfo;
 }

@@ -1,6 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import type { AxiosInstance } from "axios";
-import * as cheerio from "cheerio";
+import { attr, loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
+import type { Node } from "parsec-web";
 import getVitolClient from "@/lib/clients/VitolClient";
 
 
@@ -82,8 +83,8 @@ async function ScrapeVitolData(username: string, password: string, vitolSite: st
         const getRes = await VitolClient.get("/login/index.php");
         const cookies = getRes.headers["set-cookie"]?.join("; ") || "";
 
-        const $ = cheerio.load(getRes.data);
-        const token = $('input[name="logintoken"]').val() || "";
+        const loginDoc = loadHtml(getRes.data);
+        const token = attr(selectFirst(loginDoc, 'input[name="logintoken"]'), "value") || "";
 
         const formData = new URLSearchParams();
         formData.append("logintoken", token.toString());
@@ -167,29 +168,30 @@ async function ScrapeVitolData(username: string, password: string, vitolSite: st
                         }
                     });
 
-                    const $ = cheerio.load(eventRes.data);
+                    const eventDoc = loadHtml(eventRes.data);
 
-                    const courseCodeFull = $("ol.breadcrumb li.breadcrumb-item a")
-                        .first()
-                        .text()
-                        .trim();
-                    const courseNameFull = $("ol.breadcrumb li.breadcrumb-item a")
-                        .first()
-                        .attr("title") || "";
-                    const assignmentName = $("h1.h2").first().text().trim();
+                    const courseCodeFull = text(
+                        selectFirst(eventDoc, "ol.breadcrumb li.breadcrumb-item a")
+                    );
+                    const courseNameFull = attr(
+                        selectFirst(eventDoc, "ol.breadcrumb li.breadcrumb-item a"),
+                        "title"
+                    ) || "";
+                    const assignmentName = text(selectFirst(eventDoc, "h1.h2"));
                     const name = `${courseCodeFull}/${courseNameFull}/${assignmentName}`;
 
-                    const opensText = $('div.activity-dates strong')
-                        .filter((_, el) => {
-                            const text = $(el).text()
-                            return text.includes('Opens:') || text.includes('Opened:')
+                    const opensText = parentText(
+                        select(eventDoc, "div.activity-dates strong").filter((el) => {
+                            const strongText = domText(el);
+                            return strongText.includes("Opens:") || strongText.includes("Opened:");
                         })
-                        .parent()
-                        .text()
-                        .replace(/Opens:|Opened:/, '')
-                        .trim()
+                    )
+                        .replace(/Opens:|Opened:/, "")
+                        .trim();
 
-                    const isDone = $('table.quizattemptsummary:contains("Finished")').length > 0;
+                    const isDone = select(eventDoc, "table.quizattemptsummary").some(
+                        (table) => domText(table).includes("Finished")
+                    );
 
                     if (!urlSet.has(ev.link)) {
                         urlSet.add(ev.link);
@@ -218,28 +220,83 @@ async function ScrapeVitolData(username: string, password: string, vitolSite: st
 }
 
 function extractCalendarEvents(html: string) {
-    const $ = cheerio.load(html);
+    const doc = loadHtml(html);
     const events: Array<Record<string, unknown>> = [];
 
-    $("td.day.hasevent").each((i, el) => {
-        const day = $(el).data("day");
-        const month = $(el).find("a[data-day]").data("month") || null;
-        const year = $(el).find("a[data-day]").data("year") || null;
+    for (const el of select(doc, "td.day.hasevent")) {
+        const day = dataValue(el, "day");
+        const dayLink = selectFirst(el, "a[data-day]");
+        const month = dataValue(dayLink, "month") || null;
+        const year = dataValue(dayLink, "year") || null;
 
         const dayEvents: Array<Record<string, unknown>> = [];
 
-        $(el)
-            .find('[data-region="event-item"] a[data-action="view-event"]')
-            .each((j, ev) => {
-                const title = $(ev).find(".eventname").text().trim();
-                const link = $(ev).attr("href");
-                dayEvents.push({ title, link });
-            });
+        for (const ev of select(el, '[data-region="event-item"] a[data-action="view-event"]')) {
+            const title = select(ev, ".eventname").map(domText).join("").trim();
+            const link = attr(ev, "href");
+            dayEvents.push({ title, link });
+        }
 
         events.push({ day, month, year, events: dayEvents });
-    });
+    }
 
     return events;
+}
+
+type DataValue = string | number | boolean | null | undefined;
+
+/** Reads a data-* attribute with cheerio's jQuery-style value coercion. */
+function dataValue(node: Node | undefined, name: string): DataValue {
+    const raw = attr(node, `data-${name}`);
+    if (raw === undefined) return undefined;
+    if (raw === "null") return null;
+    if (raw === "true") return true;
+    if (raw === "false") return false;
+    const num = Number(raw);
+    if (raw === String(num)) return num;
+    if (/^\{[^]*\}$|^\[[^]*\]$/.test(raw)) {
+        try {
+            return JSON.parse(raw) as DataValue;
+        } catch {
+            /* Ignore */
+        }
+    }
+    return raw;
+}
+
+/**
+ * cheerio's `.parent().text()`: each node's parent, deduplicated in
+ * first-seen order, with their text contents concatenated.
+ */
+function parentText(nodes: Node[]): string {
+    const parents: Node[] = [];
+    for (const node of nodes) {
+        const parent = node.parentNode;
+        if (!parent || parent.nodeType === 9) continue;
+        // Parsec hands out a fresh wrapper per access, so compare node
+        // identity rather than object identity.
+        if (!parents.some((existing) => existing.isSameNode(parent))) {
+            parents.push(parent);
+        }
+    }
+    let result = "";
+    for (const parent of parents) result += domText(parent);
+    return result;
+}
+
+/** Text as cheerio's `.text()` sees it: textContent, with <br> as a newline. */
+function domText(node: Node): string {
+    switch (node.nodeType) {
+        case 1:
+            if (node.localName === "br") return "\n";
+            return node.childNodes.map(domText).join("");
+        case 3:
+            return node.textContent;
+        case 4:
+            return node.childNodes.map(domText).join("");
+        default:
+            return "";
+    }
 }
 
 async function fetchCalendarMonthHTML(sesskey: string, year: number, month: number, cookies: string, VitolClient: AxiosInstance): Promise<string> {

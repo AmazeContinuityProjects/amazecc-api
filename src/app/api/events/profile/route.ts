@@ -34,8 +34,9 @@
  *         description: Internal Server Error
  */
 
-import { NextResponse } from "next/server";
-import * as cheerio from "cheerio";
+import { NextResponse } from "@/hono/next-compat";
+import { attr, collapse, loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
+import type { Node } from "parsec-web";
 import { vitFetch } from "@/lib/vitFetch";
 import { getEventHubCookie, looksLikeLoginPage } from "@/lib/eventHubAuth";
 import { publicErrorMessage } from "@/lib/publicError";
@@ -65,7 +66,7 @@ export async function POST(req: Request) {
         }
 
         let html = await profileRes.text();
-        let $ = cheerio.load(html);
+        let doc = loadHtml(html);
 
         /*
          * A cached session can expire server-side with no signal to the client,
@@ -92,7 +93,7 @@ export async function POST(req: Request) {
                         if (!looksLikeLoginPage(retryHtml)) {
                             cookie = fresh;
                             html = retryHtml;
-                            $ = cheerio.load(html);
+                            doc = loadHtml(html);
                         }
                     }
                 }
@@ -141,15 +142,14 @@ export async function POST(req: Request) {
         // Best-effort eid extraction. Covers the legacy onclick patterns
         // (still rendered for live registrations) plus generic carriers
         // (eid query param, name="eid" inputs/buttons, data-eid).
-        const extractEid = ($row: any): string | null => {
+        const extractEid = (row: Node): string | null => {
             let eid: string | null = null;
-            $row.find("button, a, input").each((_: number, el: any) => {
-                if (eid) return;
-                const onclick = $(el).attr("onclick") || "";
-                const href = $(el).attr("href") || "";
-                const formaction = $(el).attr("formaction") || "";
-                const name = $(el).attr("name") || "";
-                const value = ($(el).attr("value") ?? "").toString();
+            for (const el of select(row, "button, a, input")) {
+                const onclick = attr(el, "onclick") || "";
+                const href = attr(el, "href") || "";
+                const formaction = attr(el, "formaction") || "";
+                const name = attr(el, "name") || "";
+                const value = attr(el, "value") ?? "";
 
                 const legacy =
                     onclick.match(/getRecepit\s*\(\s*['"]?([^'")\s]+)['"]?\s*\)/i)?.[1] ??
@@ -157,7 +157,7 @@ export async function POST(req: Request) {
                     onclick.match(/paynow\s*\(\s*['"]?([^'")\s]+)['"]?\s*\)/i)?.[1];
                 if (legacy) {
                     eid = legacy;
-                    return;
+                    break;
                 }
                 const generic =
                     href.match(/[?&]eid=([^&#\s]+)/i)?.[1] ??
@@ -165,56 +165,59 @@ export async function POST(req: Request) {
                     onclick.match(/[?&]eid=([^&#'"\s]+)/i)?.[1];
                 if (generic) {
                     eid = generic;
-                    return;
+                    break;
                 }
                 if (name.toLowerCase() === "eid" && value) {
                     eid = value;
-                    return;
+                    break;
                 }
-            });
+            }
             return eid;
         };
 
-        const parseRegTable = ($table: any) => {
-            $table.find("tr").each((i: number, row: any) => {
+        const parseRegTable = (table: Node) => {
+            select(table, "tr").forEach((row, i) => {
                 if (i === 0) return; // Skip header row
 
-                const cols = $(row).find("td");
+                const cols = select(row, "td");
                 if (cols.length < 7) return;
 
-                const eventName = $(cols[1]).text().trim();
-                const orderId = $(cols[2]).text().trim();
+                const eventName = text(cols[1]);
+                const orderId = text(cols[2]);
                 if (!eventName || !orderId) return;
 
-                const eventDate = $(cols[3]).text().trim();
-                const eventVenue = $(cols[4]).text().trim();
-                const eventTime = $(cols[5]).text().trim();
+                const eventDate = text(cols[3]);
+                const eventVenue = text(cols[4]);
+                const eventTime = text(cols[5]);
 
                 // Payment cell (col 6): text or Pay Now link.
-                const paymentCell = $(cols[6]);
+                const paymentCell = cols[6];
                 const payAnchor =
-                    paymentCell.find('a[href*="showPaymentTC"]').first().length
-                        ? paymentCell.find('a[href*="showPaymentTC"]').first()
-                        : $(row).find('a[href*="showPaymentTC"]').first();
-                const payHref = payAnchor.length ? payAnchor.attr("href") : undefined;
+                    selectFirst(paymentCell, 'a[href*="showPaymentTC"]') ??
+                    selectFirst(row, 'a[href*="showPaymentTC"]');
+                const payHref = attr(payAnchor, "href");
                 const payNowUrl = absolutize(payHref ?? undefined);
                 const paymentStatus = payNowUrl
                     ? "Pay Now"
-                    : paymentCell.text().trim().replace(/\s+/g, " ");
+                    : collapse(paymentCell);
 
                 // Receipt cell (col 7): /EventHub/receipt/<orderId> or "Free Event".
-                const receiptCell = cols.length > 7 ? $(cols[7]) : null;
-                const receiptAnchor = receiptCell?.find('a[href*="/receipt/"]').first();
-                const receiptHref = receiptAnchor?.length ? receiptAnchor.attr("href") : undefined;
+                const receiptCell = cols.length > 7 ? cols[7] : undefined;
+                const receiptAnchor = receiptCell
+                    ? selectFirst(receiptCell, 'a[href*="/receipt/"]')
+                    : undefined;
+                const receiptHref = attr(receiptAnchor, "href");
                 const receiptUrl = absolutize(receiptHref ?? undefined);
                 const receiptId = receiptHref
                     ? (receiptHref.match(/\/receipt\/([^/?#]+)/)?.[1] ?? null)
                     : null;
 
                 // Certificate cell (col 8): /EventHub/conf/getCertificate/<certId> or "---".
-                const certCell = cols.length > 8 ? $(cols[8]) : null;
-                const certAnchor = certCell?.find('a[href*="getCertificate"]').first();
-                const certHref = certAnchor?.length ? certAnchor.attr("href") : undefined;
+                const certCell = cols.length > 8 ? cols[8] : undefined;
+                const certAnchor = certCell
+                    ? selectFirst(certCell, 'a[href*="getCertificate"]')
+                    : undefined;
+                const certHref = attr(certAnchor, "href");
                 const certificateUrl = absolutize(certHref ?? undefined);
                 const certificateId = certHref
                     ? (certHref.match(/getCertificate\/([^/?#]+)/)?.[1] ?? null)
@@ -225,7 +228,7 @@ export async function POST(req: Request) {
                     // The event id is only rendered for still-live
                     // registrations (old-style action buttons); past/closed
                     // rows carry no eid, so this is null for those.
-                    eid: extractEid($(row)),
+                    eid: extractEid(row),
                     orderId,
                     date: eventDate,
                     time: eventTime,
@@ -245,18 +248,18 @@ export async function POST(req: Request) {
             });
         };
 
-        const regTable = $("#regTable");
-        if (regTable.length) {
-            parseRegTable(regTable);
+        const regTables = select(doc, "#regTable");
+        if (regTables.length) {
+            regTables.forEach(parseRegTable);
         } else {
             // Fallback for any future markup: any table whose header mentions
             // event + order/payment/receipt.
-            $("table").each((_, table) => {
-                const headers = $(table).find("tr").first().text().trim().toLowerCase();
+            for (const table of select(doc, "table")) {
+                const headers = text(selectFirst(table, "tr")).toLowerCase();
                 if (headers.includes("event") && (headers.includes("order") || headers.includes("payment") || headers.includes("receipt"))) {
-                    parseRegTable($(table));
+                    parseRegTable(table);
                 }
-            });
+            }
         }
 
         return NextResponse.json({ events: registeredEvents }, { status: 200 });

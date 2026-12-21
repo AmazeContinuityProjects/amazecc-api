@@ -1,5 +1,4 @@
-import * as cheerio from "cheerio";
-import "./common";
+import { attr, loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
 
 export interface HodDeanPerson {
   role: string;
@@ -13,26 +12,25 @@ export interface HodDeanData {
 }
 
 export function parseHodDean(html: string): HodDeanData {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
   const result: HodDeanData = {
-    title: $("h3.box-title b").first().text().trim(),
+    title: text(selectFirst(doc, "h3.box-title b")),
     people: [],
   };
 
-  const tables = $("table.table");
-  const headers = $("h3.box-title b, h3.box-title");
+  const tables = select(doc, "table.table");
+  const headers = select(doc, "h3.box-title b, h3.box-title");
 
-  tables.each((i, table) => {
-    const $table = $(table);
-    const role = headers.eq(i + 1).text().trim() || `Person ${i + 1}`;
-    const photo = $table.find("img[src^='data:']").first().attr("src") || null;
+  tables.forEach((table, i) => {
+    const role = text(headers[i + 1]) || `Person ${i + 1}`;
+    const photo = attr(selectFirst(table, "img[src^='data:']"), "src") || null;
     const details: Record<string, string> = {};
 
-    $table.find("tr").each((_, row) => {
-      const cells = $(row).find("td");
+    for (const row of select(table, "tr")) {
+      const cells = select(row, "td");
       if (cells.length >= 2) {
-        const label = $(cells[0]).text().trim().replace(/\s+/g, " ");
-        const value = $(cells[1]).text().trim();
+        const label = text(cells[0]).replace(/\s+/g, " ");
+        const value = text(cells[1]);
         if (label && value && !label.includes("<") && !value.includes("<")) {
           if (label.toLowerCase().includes("name of the faculty") || label.toLowerCase().includes("name of the dean")) {
             details["name"] = value;
@@ -49,7 +47,7 @@ export function parseHodDean(html: string): HodDeanData {
           }
         }
       }
-    });
+    }
 
     result.people.push({ role, details, photoBase64: photo });
   });

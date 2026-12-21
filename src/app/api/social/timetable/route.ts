@@ -17,7 +17,7 @@
  *       404: { description: Handle not found, or nothing published for that semester }
  */
 
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import { getDbPool } from "@/lib/db";
 import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rateLimit";
 import { identifyCaller, readBody } from "@/lib/socialCaller";

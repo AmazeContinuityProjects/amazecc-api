@@ -54,7 +54,7 @@
  *       502: { description: VTOP or the registration report is unreachable }
  *       503: { description: Database unavailable }
  */
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import { URLSearchParams } from "url";
 import VTOPClient, { getVtopReferer } from "@/lib/clients/VTOPClient";
 import { identifyCaller, readBody, type CallerIdentity } from "@/lib/socialCaller";

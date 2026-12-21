@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "@/hono/next-compat";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { URLSearchParams } from "url";
 import fetchTimetable from "@/lib/fetchTimeTable.htmlparser2";
@@ -139,39 +139,43 @@ export async function POST(req: Request) {
             courseCreditMap
         );
 
-        try {
-            if (marksRes && typeof marksRes !== "string") {
-                const identityRes = await client.post(
-                    "/vtop/studentsRecord/StudentProfileAllView",
-                    new URLSearchParams({
-                        verifyMenu: "true",
-                        authorizedID: String(authorizedID),
-                        _csrf: String(csrf),
-                        nocache: Date.now().toString(),
-                    }).toString(),
-                    { headers: { Cookie: cookieHeader, "Content-Type": "application/x-www/form-urlencoded" } }
-                );
-                const profile = parseStudentProfile(identityRes.data);
-                const regNumber = profile.registerNo || profile.applicationNumber;
+        if (marksRes && typeof marksRes !== "string") {
+            const classIds = (marksRes.courses ?? [])
+                .map((c) => c.classNbr)
+                .filter((id): id is string => typeof id === "string" && id.length > 0);
 
-                if (!regNumber) {
-                    console.warn("attendance(htmlparser2): no REGISTER NO in profile response — enrollment skipped");
-                } else {
-                    const ownerKey = ownerKeyFor(regNumber);
-                    const classIds = (marksRes.courses ?? [])
-                        .map((c) => c.classNbr)
-                        .filter((id): id is string => typeof id === "string" && id.length > 0);
+            // Enrollment bookkeeping runs after the response: it must not add latency.
+            after(async () => {
+                try {
+                    const identityRes = await client.post(
+                        "/vtop/studentsRecord/StudentProfileAllView",
+                        new URLSearchParams({
+                            verifyMenu: "true",
+                            authorizedID: String(authorizedID),
+                            _csrf: String(csrf),
+                            nocache: Date.now().toString(),
+                        }).toString(),
+                        { headers: { Cookie: cookieHeader, "Content-Type": "application/x-www/form-urlencoded" } }
+                    );
+                    const profile = parseStudentProfile(identityRes.data);
+                    const regNumber = profile.registerNo || profile.applicationNumber;
 
-                    await ensureSchema();
-                    await recordEnrollment(ownerKey, classIds, Date.now());
-                    console.log(`attendance(htmlparser2): enrollment recorded for ${classIds.length} classes`);
+                    if (!regNumber) {
+                        console.warn("attendance(htmlparser2): no REGISTER NO in profile response — enrollment skipped");
+                    } else {
+                        const ownerKey = ownerKeyFor(regNumber);
+
+                        await ensureSchema();
+                        await recordEnrollment(ownerKey, classIds, Date.now());
+                        console.log(`attendance(htmlparser2): enrollment recorded for ${classIds.length} classes`);
+                    }
+                } catch (enrollErr: unknown) {
+                    console.error(
+                        "attendance(htmlparser2): enrollment unavailable:",
+                        enrollErr instanceof Error ? enrollErr.message : String(enrollErr)
+                    );
                 }
-            }
-        } catch (enrollErr: unknown) {
-            console.error(
-                "attendance(htmlparser2): enrollment unavailable:",
-                enrollErr instanceof Error ? enrollErr.message : String(enrollErr)
-            );
+            });
         }
 
         const attendance: attendanceItem[] = parseAttendanceHtml(ttRes.data);
@@ -226,7 +230,7 @@ export async function POST(req: Request) {
         }
 
         const detailedAttendance: attendanceItem[] = await batchAll(
-            mergedAttendance, fetchDetail, 3
+            mergedAttendance, fetchDetail, 8
         );
 
         return NextResponse.json(

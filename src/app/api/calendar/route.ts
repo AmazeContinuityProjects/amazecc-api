@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import VTOPClient from "@/lib/clients/VTOPClient";
-import * as cheerio from "cheerio";
+import { attr, loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
 import { URLSearchParams } from "url";
 import {
     CalendarDay,
@@ -159,31 +159,30 @@ export async function POST(req: Request) {
 
 
 async function parseCalendar(html: string) {
-    const $ = cheerio.load(html);
-    const month = $("h4").first().text().trim();
+    const doc = loadHtml(html);
+    const month = text(selectFirst(doc, "h4"));
     const data: CalendarDay[] = [];
 
-    $("table.calendar-table tbody tr td").each((_, td) => {
-        const cell = $(td);
-        const dateText = cell.find("span").first().text().trim();
-        if (!dateText) return;
+    for (const td of select(doc, "table.calendar-table tbody tr td")) {
+        const dateText = text(selectFirst(td, "span"));
+        if (!dateText) continue;
 
         const date = parseInt(dateText, 10);
         const events: CalendarEvent[] = [];
 
-        cell.find("span").slice(1).each((__, span) => {
-            const text = $(span).text().trim();
-            if (!text) return;
+        for (const span of select(td, "span").slice(1)) {
+            const spanText = text(span);
+            if (!spanText) continue;
 
-            const style = $(span).attr("style") || "";
+            const style = attr(span, "style") || "";
             const colorMatch = style.match(/color:\s*([^;]+)/);
             const color = colorMatch ? (colorMatch[1] || " ").trim() : "";
 
-            const isInstructional = text.toLowerCase().includes("instructional");
-            const isHoliday = text.toLowerCase().includes("holiday");
+            const isInstructional = spanText.toLowerCase().includes("instructional");
+            const isHoliday = spanText.toLowerCase().includes("holiday");
 
             events.push({
-                text,
+                text: spanText,
                 type: isInstructional
                     ? "Instructional Day"
                     : isHoliday
@@ -192,7 +191,7 @@ async function parseCalendar(html: string) {
                 color,
                 category: "",
             });
-        });
+        }
 
         const structured = events.map((e) => {
             const match = e.text.match(/\(([^)]+)\)/);
@@ -205,7 +204,7 @@ async function parseCalendar(html: string) {
         if (events.length !== 0) {
             data.push({ date, events: structured });
         }
-    });
+    }
 
     return { month, days: data };
 }

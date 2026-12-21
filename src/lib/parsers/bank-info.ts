@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import { attr, loadHtml, select, selectFirst, selectValue, text } from "@/lib/html/parsec";
 
 export interface BankInfoData {
   fields: Record<string, { value: string; label: string }>;
@@ -10,43 +10,42 @@ export interface BankInfoData {
 }
 
 export function parseBankInfo(html: string): BankInfoData {
-  const $ = cheerio.load(html);
+  const doc = loadHtml(html);
   const result: BankInfoData = {
     fields: {},
     bankDetails: null,
   };
 
-  const form = $("#bankInfoStudentForm");
+  const form = selectFirst(doc, "#bankInfoStudentForm");
   const fieldLabels: Record<string, string> = {};
 
-  form.find("table tr").each((_, row) => {
-    const label = $(row).find("td").first().text().trim().replace(/\s+/g, " ");
-    const input = $(row).find("input, select").first();
-    const name = input.attr("name");
-    if (name) fieldLabels[name] = label;
-  });
+  if (form) {
+    for (const row of select(form, "table tr")) {
+      const label = (selectFirst(row, "td")?.textContent ?? "").trim().replace(/\s+/g, " ");
+      const input = selectFirst(row, "input, select");
+      const name = attr(input, "name");
+      if (name) fieldLabels[name] = label;
+    }
 
-  form.find("input, select").each((_, el) => {
-    const name = $(el).attr("name");
-    if (!name) return;
-    const tag = ($(el).prop("tagName") || "").toLowerCase();
-    const value =
-      tag === "select"
-        ? String($(el).val() || "")
-        : String($(el).attr("value") || $(el).val() || "");
-    result.fields[name] = {
-      value: value.trim(),
-      label: (fieldLabels[name] || name).trim(),
-    };
-  });
+    for (const el of select(form, "input, select")) {
+      const name = attr(el, "name");
+      if (!name) continue;
+      const isSelect = el.localName === "select";
+      const value = isSelect ? selectValue(el) : attr(el, "value") || "";
+      result.fields[name] = {
+        value: String(value).trim(),
+        label: (fieldLabels[name] || name).trim(),
+      };
+    }
+  }
 
-  const bankDetailsDiv = $("#ifscCodeBkFrag");
-  if (bankDetailsDiv.length) {
+  const bankDetailsDiv = selectFirst(doc, "#ifscCodeBkFrag");
+  if (bankDetailsDiv) {
     const lines: string[] = [];
-    bankDetailsDiv.find("b").each((_, el) => {
-      const t = $(el).text().trim();
+    for (const el of select(bankDetailsDiv, "b")) {
+      const t = text(el);
       if (t) lines.push(t);
-    });
+    }
     if (lines.length > 0) {
       result.bankDetails = {
         bankName: lines[0] || null,

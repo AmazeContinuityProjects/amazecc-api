@@ -1,7 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from "@/hono/next-compat";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { hostel, leaveItem } from "@/types/data/hostel";
-import * as cheerio from "cheerio";
+import { loadHtml, select, text } from "@/lib/html/parsec";
 import { URLSearchParams } from "url";
 
 
@@ -127,20 +127,20 @@ export async function POST(req: Request) {
             }
         );
 
-        const $$ = cheerio.load(hostelRes.data);
-        const $$$ = cheerio.load(leaveRes.data);
-        const $$$_ = cheerio.load(activeLeaveRes.data);
-        const leaveRows = $$$("#LeaveHistoryTable tbody tr");
-        const appliedLeaveRows = $$$_("#LeaveAppliedTable tbody tr");
+        const hostelDoc = loadHtml(hostelRes.data);
+        const leaveDoc = loadHtml(leaveRes.data);
+        const appliedLeaveDoc = loadHtml(activeLeaveRes.data);
+        const leaveRows = select(leaveDoc, "#LeaveHistoryTable tbody tr");
+        const appliedLeaveRows = select(appliedLeaveDoc, "#LeaveAppliedTable tbody tr");
 
         const hostelInfo: hostel = {};
 
-        $$("table tr").each((_, row) => {
-            const cols = $$(row).find("td");
-            if (cols.length < 2) return;
+        for (const row of select(hostelDoc, "table tr")) {
+            const cols = select(row, "td");
+            if (cols.length < 2) continue;
 
-            const label = cols.eq(0).text().trim();
-            const value = cols.eq(1).text().trim();
+            const label = text(cols[0]);
+            const value = text(cols[1]);
 
             if (label.includes("GENDER")) {
                 hostelInfo.gender = value;
@@ -160,45 +160,45 @@ export async function POST(req: Request) {
                     else hostelInfo.messInfo = "NOT ALLOTED";
                 }
             }
-        });
+        }
 
         const leaveMap = new Map<string, leaveItem>();
-        leaveRows.each((_, row) => {
-            const cells = $$$(row).find("td");
+        for (const row of leaveRows) {
+            const cells = select(row, "td");
 
             if (cells.length >= 8) {
                 const leave: leaveItem = {
-                    leaveId: $$$(cells[1]).text().trim(),
-                    visitPlace: $$$(cells[2]).text().trim(),
-                    reason: $$$(cells[3]).text().trim(),
-                    leaveType: $$$(cells[4]).text().trim(),
-                    from: $$$(cells[5]).text().trim(),
-                    to: $$$(cells[6]).text().trim(),
-                    status: $$$(cells[7]).text().trim(),
-                    remarks: $$$(cells[8]).text().trim(),
+                    leaveId: text(cells[1]),
+                    visitPlace: text(cells[2]),
+                    reason: text(cells[3]),
+                    leaveType: text(cells[4]),
+                    from: text(cells[5]),
+                    to: text(cells[6]),
+                    status: text(cells[7]),
+                    remarks: text(cells[8]),
                 };
 
                 leaveMap.set(leave.leaveId, leave);
             }
-        });
-        appliedLeaveRows.each((_, row) => {
-            const cells = $$$_(row).find("td");
+        }
+        for (const row of appliedLeaveRows) {
+            const cells = select(row, "td");
 
             if (cells.length >= 9) {
                 const leave: leaveItem = {
-                    leaveId: $$$_(cells[2]).text().trim(),
-                    visitPlace: $$$_(cells[3]).text().trim(),
-                    reason: $$$_(cells[4]).text().trim(),
-                    leaveType: $$$_(cells[5]).text().trim(),
-                    from: $$$_(cells[6]).text().trim(),
-                    to: $$$_(cells[7]).text().trim(),
-                    status: $$$_(cells[8]).text().trim(),
-                    remarks: $$$_(cells[9]).text().trim(),
+                    leaveId: text(cells[2]),
+                    visitPlace: text(cells[3]),
+                    reason: text(cells[4]),
+                    leaveType: text(cells[5]),
+                    from: text(cells[6]),
+                    to: text(cells[7]),
+                    status: text(cells[8]),
+                    remarks: text(cells[9]),
                 };
 
                 leaveMap.set(leave.leaveId, leave);
             }
-        });
+        }
         const leaveHistory = Array.from(leaveMap.values());
 
         return NextResponse.json({ hostelInfo, leaveHistory }, { status: 200 });

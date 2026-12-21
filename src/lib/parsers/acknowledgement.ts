@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import { collapse, loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
 
 export interface AcknowledgementData {
   title?: string;
@@ -12,8 +12,8 @@ export interface AcknowledgementData {
 }
 
 export function parseAcknowledgement(html: string): AcknowledgementData {
-  const $ = cheerio.load(html);
-  const title = $("h3.box-title, .box-title, h2, h3").first().text().replace(/\s+/g, " ").trim();
+  const doc = loadHtml(html);
+  const title = collapse(selectFirst(doc, "h3.box-title, .box-title, h2, h3"));
   const result: AcknowledgementData = {
     ...(title ? { title } : {}),
     applicationNo: "",
@@ -37,24 +37,26 @@ export function parseAcknowledgement(html: string): AcknowledgementData {
     else if (k.includes("branch")) result.branch = v;
   };
 
-  $("table").first().find("tr").each((_, row) => {
-    const cells = $(row).find("td, th").toArray().map((c) => $(c).text().trim());
+  const tables = select(doc, "table");
+
+  for (const row of select(tables[0], "tr")) {
+    const cells = select(row, "td, th").map((c) => text(c));
     // VTOP often renders student info as [label, value, label, value] per row.
     for (let i = 0; i + 1 < cells.length; i += 2) {
       setField(cells[i], cells[i + 1]);
     }
-  });
+  }
 
-  $("table").eq(1).find("tr").each((_, row) => {
-    const cells = $(row).find("td, th").toArray().map((c) => $(c).text().replace(/\s+/g, " ").trim());
-    if (cells.length < 3) return;
+  for (const row of select(tables[1], "tr")) {
+    const cells = select(row, "td, th").map((c) => c.textContent.replace(/\s+/g, " ").trim());
+    if (cells.length < 3) continue;
     const serialNo = (cells[0] || "").replace(/\.$/, "").trim();
     const documentName = cells[1] || "";
     const status = cells[cells.length - 1] || "";
-    if (!serialNo || !documentName) return;
-    if (/^s\.?\s*no$/i.test(serialNo) || /document name/i.test(documentName)) return;
+    if (!serialNo || !documentName) continue;
+    if (/^s\.?\s*no$/i.test(serialNo) || /document name/i.test(documentName)) continue;
     result.documents.push({ serialNo, documentName, status });
-  });
+  }
 
   return result;
 }
