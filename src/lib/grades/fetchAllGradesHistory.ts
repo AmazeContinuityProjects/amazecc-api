@@ -1,7 +1,7 @@
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { collapse, loadHtml, select, text } from "@/lib/html/parsec";
 import { URLSearchParams } from "url";
-import type { AxiosInstance } from "axios";
+import type { HttpClient } from "@/lib/clients/httpClient";
 import { parseGradeHistoryHtml } from "@/lib/grades/parseGradeHistory";
 import { GradeItem, GradeResultsMap, GradeBreakdown } from "@/types/data/allgrades";
 
@@ -23,7 +23,7 @@ export async function fetchAllGradesHistory(args: {
   cookieHeader: string;
   authorizedID: string;
   csrf: string;
-  client?: AxiosInstance;
+  client?: HttpClient;
 }): Promise<GradeResultsMap> {
   const { cookieHeader, authorizedID, csrf } = args;
   const client = args.client ?? VTOPClient();

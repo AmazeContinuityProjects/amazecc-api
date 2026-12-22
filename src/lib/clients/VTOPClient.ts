@@ -1,7 +1,4 @@
-import axios, { AxiosInstance } from "axios";
-import { vitHttpsAgent } from "@/lib/vitTls";
-
-const agent = vitHttpsAgent();
+import { createHttpClient, type HttpClient } from "@/lib/clients/httpClient";
 
 /**
  * VTOP base URL, overridable per deployment/campus via env.
@@ -16,43 +13,18 @@ export function getVtopReferer(): string {
   return `${getVtopBaseUrl()}/vtop/open/page`;
 }
 
-const ChennaiClient: AxiosInstance = axios.create({
+const ChennaiClient: HttpClient = createHttpClient({
   baseURL: getVtopBaseUrl(),
   headers: {
     "User-Agent": "Mozilla/5.0 ...",
     Accept: "text/html,application/xhtml+xml",
   },
-  httpsAgent: agent,
-  withCredentials: true,
   timeout: 20000,
+  // One line per upstream call so latency work is data-driven:
+  //   [vtop] POST /vtop/processViewStudentAttendance 200 1234ms
+  log: (method, url, status, ms) => console.log(`[vtop] ${method} ${url} ${status} ${ms}ms`),
 });
 
-// One line per upstream call so latency work is data-driven:
-//   [vtop] POST /vtop/processViewStudentAttendance 200 1234ms
-type TimedConfig = { _startedAt?: number };
-function logCall(config: TimedConfig | undefined, status: number): void {
-  if (!config) return;
-  const method = ((config as { method?: string }).method ?? "?").toUpperCase();
-  const url = (config as { url?: string }).url ?? "?";
-  const ms = config._startedAt ? Math.round(performance.now() - config._startedAt) : -1;
-  console.log(`[vtop] ${method} ${url} ${status} ${ms}ms`);
-}
-
-ChennaiClient.interceptors.request.use((config) => {
-  (config as TimedConfig)._startedAt = performance.now();
-  return config;
-});
-ChennaiClient.interceptors.response.use(
-  (response) => {
-    logCall(response.config as TimedConfig, response.status);
-    return response;
-  },
-  (error) => {
-    logCall(error?.config as TimedConfig | undefined, error?.response?.status ?? 0);
-    return Promise.reject(error);
-  }
-);
-
-export default function VTOPClient(): AxiosInstance {
+export default function VTOPClient(): HttpClient {
   return ChennaiClient;
 }

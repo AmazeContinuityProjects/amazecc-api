@@ -1,5 +1,5 @@
 import { NextResponse } from "@/hono/next-compat";
-import type { AxiosInstance } from "axios";
+import type { HttpClient } from "@/lib/clients/httpClient";
 import { attr, loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
 import type { Node } from "parsec-web";
 import getVitolClient from "@/lib/clients/VitolClient";
@@ -299,7 +299,7 @@ function domText(node: Node): string {
     }
 }
 
-async function fetchCalendarMonthHTML(sesskey: string, year: number, month: number, cookies: string, VitolClient: AxiosInstance): Promise<string> {
+async function fetchCalendarMonthHTML(sesskey: string, year: number, month: number, cookies: string, VitolClient: HttpClient): Promise<string> {
     const body = [
         {
             index: 0,

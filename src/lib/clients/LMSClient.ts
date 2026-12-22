@@ -1,12 +1,8 @@
-import axios from "axios";
-import { vitHttpsAgent } from "@/lib/vitTls";
+import { createHttpClient } from "@/lib/clients/httpClient";
 
-const agent = vitHttpsAgent();
-
-const LMSClient = axios.create({
+const LMSClient = createHttpClient({
     baseURL: "https://lms.vit.ac.in",
-    httpsAgent: agent,
-    withCredentials: true,
+    timeout: 20000,
 });
 
 export default LMSClient;

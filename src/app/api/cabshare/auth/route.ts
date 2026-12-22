@@ -1,5 +1,5 @@
 import { NextResponse } from "@/hono/next-compat";
-import type { AxiosResponse } from "axios";
+import type { HttpResponse } from "@/lib/clients/httpClient";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { getCaptcha } from "../../login/captcha";
 import { solveCaptcha } from "../../login/solveCaptcha";
@@ -45,7 +45,7 @@ export async function POST(req: Request) {
         const allCookies = [...(cookies || []), ...(loginCookies || [])].join("; ");
 
         // Handle 302 Redirect for Dashboard
-        let dashboardRes: AxiosResponse;
+        let dashboardRes: HttpResponse;
         if (loginRes.status === 302 && loginRes.headers.location) {
             dashboardRes = await client.get(loginRes.headers.location, { headers: { Cookie: allCookies } });
         } else {
