@@ -1,5 +1,5 @@
 import { NextResponse, after } from "@/hono/next-compat";
-import type { AxiosResponse } from "axios";
+import type { HttpResponse } from "@/lib/clients/httpClient";
 import { syncClubsBackground } from "@/lib/syncClubs";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { checkRateLimit, rateLimitResponse, getClientIp } from "@/lib/rateLimit";
@@ -107,7 +107,7 @@ export async function POST(req: Request) {
                 const loginCookies = loginRes.headers["set-cookie"];
                 const allCookies = [...(cookies || []), ...(loginCookies || [])].join("; ");
 
-                let dashboardRes: AxiosResponse;
+                let dashboardRes: HttpResponse;
                 if (loginRes.status === 302 && loginRes.headers.location) {
                     dashboardRes = await client.get(loginRes.headers.location, {
                         headers: { Cookie: allCookies },
