@@ -20,7 +20,6 @@
         "@supabase/supabase-js": "^2.107.0",
         "axios": "^1.20.0",
         "canvas": "^3.2.3",
-        "cheerio": "^1.2.0",
         "css-select": "^7.0.0",
         "date-fns": "^4.4.0",
         "domhandler": "5.0.3",
