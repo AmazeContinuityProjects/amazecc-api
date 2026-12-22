@@ -12,6 +12,40 @@ export function isRegistrationNumber(value: unknown): value is string {
   return /^[0-9]{2}[A-Z]{2,5}[0-9]{3,5}$/.test(trimmed);
 }
 
+export type VtopRegisterNoErrorCode = "REGISTER_NUMBER_MISSING" | "REGISTER_NUMBER_MALFORMED" | "REGISTER_NUMBER_AMBIGUOUS";
+
+export class VtopRegisterNoExtractionError extends Error {
+  constructor(public readonly code: VtopRegisterNoErrorCode) {
+    super(code);
+    this.name = "VtopRegisterNoExtractionError";
+  }
+}
+
+/** Extract only the explicitly associated field from the VTOP profile header. */
+export function extractVtopRegisterNo(html: string): string {
+  const doc = loadHtml(html);
+  const labels = select(doc, 'label[for="regno"]');
+  if (labels.length === 0) throw new VtopRegisterNoExtractionError("REGISTER_NUMBER_MISSING");
+  if (labels.length !== 1) throw new VtopRegisterNoExtractionError("REGISTER_NUMBER_AMBIGUOUS");
+  const label = labels[0];
+  if (text(label).replace(/\s+/g, " ").toUpperCase() !== "REGISTER NUMBER:") {
+    throw new VtopRegisterNoExtractionError("REGISTER_NUMBER_MALFORMED");
+  }
+  const parent = label.parentNode;
+  const value = nextElement(label);
+  if (!parent || !value || !value.matches('label[for="no"]')) {
+    throw new VtopRegisterNoExtractionError("REGISTER_NUMBER_MISSING");
+  }
+  if (select(parent, 'label[for="no"]').length !== 1) {
+    throw new VtopRegisterNoExtractionError("REGISTER_NUMBER_AMBIGUOUS");
+  }
+  const number = text(value);
+  if (!/^[0-9]{2}[A-Z]{3}[0-9]{4}$/.test(number)) {
+    throw new VtopRegisterNoExtractionError("REGISTER_NUMBER_MALFORMED");
+  }
+  return number;
+}
+
 /**
  * Parses the VTOP StudentProfileAllView page into a flat profile object.
  * Shared by /api/student and /api/me.
@@ -64,28 +98,7 @@ export function parseStudentProfile(html: string): StudentProfileData {
   const doc = loadHtml(html);
   const profile: StudentProfileData = {};
 
-  // 1. Primary VIT Registration Number, Email & Branch from top header card
-  const regNoHeader = allText(doc, 'label[for="no"]');
-  if (regNoHeader && isRegistrationNumber(regNoHeader)) {
-    profile.registerNo = regNoHeader.toUpperCase();
-  } else {
-    // Check any label containing "REGISTER NUMBER" or "REGISTRATION NUMBER"
-    for (const el of select(doc, "label")) {
-      const labelText = text(el).toUpperCase();
-      if (labelText.includes("REGISTER NUMBER") || labelText.includes("REGISTRATION NUMBER") || labelText.includes("REG NO")) {
-        const next = nextElement(el);
-        const nextLabel = next && next.matches("label") ? text(next) : "";
-        const parent = el.parentNode;
-        const candidate =
-          nextLabel ||
-          (parent ? allText(parent, 'label[for="no"]') : "") ||
-          (parent ? parent.textContent.replace(labelText, "").trim() : "");
-        if (candidate && isRegistrationNumber(candidate)) {
-          profile.registerNo = candidate.toUpperCase();
-        }
-      }
-    }
-  }
+  profile.registerNo = extractVtopRegisterNo(html);
 
   const vmail = allText(doc, 'label[for="vmail"]');
   if (vmail) profile.email ??= vmail;
@@ -144,16 +157,7 @@ export function parseStudentProfile(html: string): StudentProfileData {
     else if (L.includes("SCHOOL NAME") || L.includes("SCHOOL/COLLEGE NAME")) profile.schoolName = value;
     else if (L.includes("MEDIUM OF STUDY")) profile.mediumOfStudy = value;
     else if (L.includes("BOARD / UNIVERSITY")) profile.boardUniversity = value;
-    else if (L.includes("REGISTER NO") || L.includes("REGISTRATION NO") || L.includes("ROLL NO")) {
-      if (isRegistrationNumber(value)) {
-        profile.registerNo = value.toUpperCase();
-      } else {
-        profile.schoolRollNo = value;
-        if (!profile.registerNo) {
-          profile.registerNo = value;
-        }
-      }
-    }
+    else if (L.includes("ROLL NO")) profile.schoolRollNo = value;
     else if (L.includes("CLASS OBTAINED")) profile.classObtained = value;
     else if (L.includes("YEAR OF PASSING") || L.includes("YEAR OF PASSED")) profile.yearOfPassing = value;
     else if (L.includes("MONTH OF PASSING") || L.includes("MONTH OF PASSED")) profile.monthOfPassing = value;
@@ -195,15 +199,6 @@ export function parseStudentProfile(html: string): StudentProfileData {
   const imgMatch = html.match(/src="(data:[^"]+base64,[^"]+)"/i) || html.match(/src="(data:image[^"]+)"/i);
   if (imgMatch) {
     profile.image = imgMatch[1];
-  }
-
-  // Fallback: If registerNo is still not a valid VIT registration number, look across page text
-  if (!profile.registerNo || !isRegistrationNumber(profile.registerNo)) {
-    const matches = html.match(/\b([0-9]{2}[A-Z]{2,5}[0-9]{3,5})\b/g);
-    if (matches && matches.length > 0) {
-      const found = matches.find((m) => isRegistrationNumber(m));
-      if (found) profile.registerNo = found.toUpperCase();
-    }
   }
 
   return profile;
