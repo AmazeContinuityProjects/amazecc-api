@@ -1,5 +1,7 @@
 import crypto from 'crypto';
 import { NextResponse } from "@/hono/next-compat";
+import { verifyAmazeSession } from "@/lib/amazeId";
+import { getDbPool } from "@/lib/db";
 
 function getSecret(): string {
     const secret = process.env.ADMIN_SECRET;
@@ -109,12 +111,60 @@ export async function verifyClubAuthFromRequest(req: Request): Promise<ClubToken
     return null;
 }
 
+/** Fetch the caller's club roles; super-club-rep wins when a club is listed twice. */
+export async function fetchClubRoles(vtopRegNo: string): Promise<ClubRole[]> {
+    const { rows } = await getDbPool().query(
+        'SELECT DISTINCT club_id, role FROM club_representatives WHERE UPPER(vtop_id) = $1',
+        [vtopRegNo.trim().toUpperCase()]
+    );
+    const clubs = new Map<string, ClubRole>();
+    for (const { club_id, role } of rows as ClubRole[]) {
+        if (!club_id) continue;
+        if (!clubs.has(club_id) || role === 'super-club-rep') clubs.set(club_id, { club_id, role });
+    }
+    return [...clubs.values()];
+}
+
+export function clubUnauthorized(): NextResponse {
+    return NextResponse.json({ success: false, error: 'Unauthorized Club Access' }, { status: 401 });
+}
+
+export function clubUnlinked(): NextResponse {
+    return NextResponse.json(
+        {
+            success: false,
+            error: 'vtop_link_required',
+            message: 'Link your VTOP profile at auth.amazecc.com/account to use club admin.',
+        },
+        { status: 403 }
+    );
+}
+
+/** Roles are read on every request, so removing a representative works at once. */
+async function clubAuthFromAmazeId(req: Request): Promise<ClubTokenPayload | NextResponse> {
+    const identity = await verifyAmazeSession(req);
+    if (!identity) return clubUnauthorized();
+    if (!identity.vtopRegNo) return clubUnlinked();
+    const clubs = await fetchClubRoles(identity.vtopRegNo);
+    if (!clubs.length) {
+        return NextResponse.json(
+            { success: false, error: 'not_a_club_rep', message: 'You do not represent any club' },
+            { status: 403 }
+        );
+    }
+    return {
+        vtop_id: identity.vtopRegNo.trim().toUpperCase(),
+        clubs,
+        club_id: clubs[0].club_id,
+        role: clubs[0].role,
+        exp: Date.now() + 1000 * 60 * 60,
+    };
+}
+
 export async function requireClubAuth(req: Promise<Request> | Request): Promise<ClubTokenPayload | NextResponse> {
     const request = await req;
-    const payload = await verifyClubAuthFromRequest(request);
-    if (!payload) {
-        return NextResponse.json({ success: false, error: 'Unauthorized Club Access' }, { status: 401 });
-    }
+    const payload = (await verifyClubAuthFromRequest(request)) ?? (await clubAuthFromAmazeId(request));
+    if (payload instanceof NextResponse) return payload;
 
     const xClubId = request.headers.get('x-club-id') || request.headers.get('X-Club-Id');
     if (xClubId && payload.clubs) {
