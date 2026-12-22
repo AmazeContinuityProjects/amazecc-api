@@ -12,7 +12,9 @@ import {
 
 import { getMarks } from "@/lib/marks";
 import { ingestAtAttendance } from "@/lib/attendanceIngest";
+import { extractVtopRegisterNo } from "@/lib/parsers/student-profile";
 import { publicErrorMessage } from "@/lib/publicError";
+import { retryOnConnectionError } from "@/lib/retryOnConnectionError";
 
 async function batchAll<T, R>(
   items: T[],
@@ -217,11 +219,18 @@ export async function POST(req: Request) {
         // This replaces the retired /api/marks/sync write path and mirrors Hono.
         // Runs after the response via after() so DB work never adds latency.
         if (typeof marksRes !== "string") {
-            const regNo = String(authorizedID).trim().toUpperCase();
             const courses = marksRes.courses;
             after(async () => {
                 try {
-                    await ingestAtAttendance(regNo, courses, String(authorizedID));
+                    const profileRes = await client.post(
+                        "/vtop/studentsRecord/StudentProfileAllView",
+                        new URLSearchParams({ verifyMenu: "true", authorizedID: String(authorizedID), _csrf: String(csrf), nocache: Date.now().toString() }).toString(),
+                        { headers: { Cookie: cookieHeader, "Content-Type": "application/x-www-form-urlencoded" } }
+                    );
+                    const regNo = extractVtopRegisterNo(profileRes.data);
+                    await retryOnConnectionError("[attendance] marks/enrollment ingestion", () =>
+                        ingestAtAttendance(regNo, courses, String(authorizedID)),
+                    );
                 } catch (err: unknown) {
                     // Optional side effect: attendance itself must stay available.
                     console.error(
@@ -237,7 +246,7 @@ export async function POST(req: Request) {
 
             const key = extractDetailKey(course.viewLink);
             const legacyKey = key ? null : extractLegacyDetailKey(course.viewLink);
-            if (!key && !legacyKey) return course;
+            if ((!key && !legacyKey) || (key && !key.registerNumber)) return course;
 
             try {
                 const attendanceRes = await client.post(
@@ -249,7 +258,7 @@ export async function POST(req: Request) {
                         ...(key
                             ? {
                                 semesterSubId: key.semesterSubId,
-                                registerNumber: key.registerNumber || String(authorizedID),
+                                registerNumber: key.registerNumber,
                                 courseId: key.courseId,
                                 courseType: key.courseType,
                             }
