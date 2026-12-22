@@ -3,7 +3,6 @@ import { getDbPool } from '@/lib/db';
 import { requireAdminAuth } from '@/lib/auth';
 import { s3 } from '@/lib/clients/s3';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
-import axios from 'axios';
 import { publicErrorMessage } from "@/lib/publicError";
 
 export const dynamic = 'force-dynamic';
@@ -55,15 +54,19 @@ export async function POST(req: Request) {
     }
 
     const downloadUrl = getDirectDownloadUrl(remoteUrl);
-    let response;
+    let response: { data: Buffer; contentType: string };
     try {
-      response = await axios.get(downloadUrl, {
-        responseType: 'arraybuffer',
+      const res = await fetch(downloadUrl, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
         },
-        timeout: 30000 // 30 seconds
+        signal: AbortSignal.timeout(30000), // 30 seconds
       });
+      if (!res.ok) throw new Error(`Request failed with status code ${res.status}`);
+      response = {
+        data: Buffer.from(await res.arrayBuffer()),
+        contentType: res.headers.get('content-type') || 'application/pdf',
+      };
     } catch (downloadError: unknown) {
       console.error(`Failed to download file from ${downloadUrl}:`, downloadError);
       return NextResponse.json({ 
@@ -72,8 +75,8 @@ export async function POST(req: Request) {
       }, { status: 502 });
     }
 
-    const buffer = Buffer.from(response.data);
-    const contentType = String(response.headers['content-type'] || 'application/pdf');
+    const buffer = response.data;
+    const contentType = response.contentType;
 
     // Upload to Cloudflare R2
     const key = `papers/${paperId}.pdf`;

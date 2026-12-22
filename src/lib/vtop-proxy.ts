@@ -1,4 +1,4 @@
-import type { AxiosInstance } from "axios";
+import type { HttpClient } from "@/lib/clients/httpClient";
 import { URLSearchParams } from "url";
 import { attr, loadHtml, select, text } from "@/lib/html/parsec";
 import VTOPClient from "@/lib/clients/VTOPClient";
@@ -34,7 +34,7 @@ function cookieHeader(creds: ProxyCreds): string {
 
 /** One VTOP POST with the params every menu-scoped page expects. */
 async function post(
-  client: AxiosInstance,
+  client: HttpClient,
   url: string,
   creds: ProxyCreds,
   extra: Record<string, string> = {}
@@ -64,7 +64,7 @@ async function post(
  * init page, discover the semester `<select>`, then re-post once per semester.
  */
 async function runSemesterProxy(
-  client: AxiosInstance,
+  client: HttpClient,
   initUrl: string,
   creds: ProxyCreds
 ): Promise<Record<string, unknown>> {
@@ -116,7 +116,7 @@ async function runSemesterProxy(
   return { semesters };
 }
 
-type ProxyFn = (client: AxiosInstance, creds: ProxyCreds) => Promise<unknown>;
+type ProxyFn = (client: HttpClient, creds: ProxyCreds) => Promise<unknown>;
 
 export const VTOP_PROXIES: Record<string, ProxyFn> = {
   "hostel-counselling": async (c, creds) => parseVtopHtml(await post(c, "/vtop/examinations/technoCrendentials", creds)),
