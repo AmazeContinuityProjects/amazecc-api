@@ -24,8 +24,6 @@ export async function fetchAllGradesHistory(args: {
   authorizedID: string;
   csrf: string;
   client?: AxiosInstance;
-  /** Called for each semester VTOP failed to return; its entry is null. */
-  onSemesterError?: () => void;
 }): Promise<GradeResultsMap> {
   const { cookieHeader, authorizedID, csrf } = args;
   const client = args.client ?? VTOPClient();
@@ -159,7 +157,6 @@ export async function fetchAllGradesHistory(args: {
       return { gpa: parsed.gpa, grades: detailed };
     } catch (err) {
       console.warn(`Error fetching semester ${semId}:`, err);
-      args.onSemesterError?.();
       return null;
     }
   }
