@@ -12,6 +12,7 @@ import { Hono } from "hono";
 import { apiHeaders } from "./hono/middleware";
 import { mountRoutes } from "./hono/routes.generated";
 import { runStartupChecks } from "./hono/startup";
+import { warmDbPool } from "./lib/db";
 
 const app = new Hono();
 
@@ -34,3 +35,4 @@ serve({ fetch: app.fetch, port, hostname: "0.0.0.0" }, (info) => {
 });
 
 void runStartupChecks();
+void warmDbPool();

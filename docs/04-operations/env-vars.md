@@ -26,6 +26,7 @@ routes silently or loudly if missing — there is no validation-on-boot enforced
 | `DATABASE_URL` | **REQUIRED** | pg connection string; falls back to `POSTGRES_URL`, `POSTGRES_PRISMA_URL`, `DATABASE_URL_UNPOOLED` |
 | `PG_CA_CERT` | recommended | CA cert for TLS; without it pg connects **without TLS verification** (libpq warns but works) |
 | `PG_POOL_MAX` | no (default 5) | Pool ceiling — raise only with evidence |
+| `PG_POOL_MIN` | optional | Database connections kept open while idle and opened at startup. Default `0`, right for serverless; use `2` on a long-running server. |
 
 ## Secrets & identity
 
