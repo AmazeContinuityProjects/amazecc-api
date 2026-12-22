@@ -9,7 +9,7 @@ import "dotenv/config";
 import "./lib/redactAxiosErrors";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
-import { apiHeaders } from "./hono/middleware";
+import { apiHeaders, limitBody } from "./hono/middleware";
 import { mountRoutes } from "./hono/routes.generated";
 import { runStartupChecks } from "./hono/startup";
 import { warmDbPool } from "./lib/db";
@@ -17,6 +17,7 @@ import { warmDbPool } from "./lib/db";
 const app = new Hono();
 
 app.use("*", apiHeaders);
+app.use("*", limitBody);
 mountRoutes(app);
 
 // Pages: the docs UI lives on the external docs site now, so the app only

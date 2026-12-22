@@ -5,6 +5,7 @@
  * allowed.
  */
 import type { MiddlewareHandler } from "hono";
+import { bodyLimit } from "hono/body-limit";
 
 const ALLOWED_ORIGIN = "*";
 const ALLOWED_METHODS = "GET, POST, PUT, DELETE, OPTIONS, PATCH";
@@ -49,3 +50,11 @@ export const apiHeaders: MiddlewareHandler = async (c, next) => {
     applyResponseHeaders(c);
   }
 };
+
+/** Every route takes JSON, so this is generous. It stops one request filling memory. */
+export const MAX_BODY_BYTES = 10 * 1024 * 1024;
+
+export const limitBody: MiddlewareHandler = bodyLimit({
+  maxSize: MAX_BODY_BYTES,
+  onError: (c) => c.json({ success: false, error: "Request body too large" }, 413),
+});
