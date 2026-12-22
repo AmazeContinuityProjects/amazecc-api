@@ -5,12 +5,18 @@ import { GetObjectCommand } from '@aws-sdk/client-s3';
 
 export const dynamic = 'force-dynamic';
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 export async function GET(
   req: Request,
   { params }: { params: Promise<{ paperId: string }> }
 ) {
   try {
     const { paperId } = await params;
+    // source_id is a UUID column: anything else cannot exist and would make Postgres throw.
+    if (!UUID.test(paperId)) {
+      return NextResponse.json({ error: 'Paper not found' }, { status: 404 });
+    }
     const pool = getDbPool();
 
     // Verify paper exists in database
