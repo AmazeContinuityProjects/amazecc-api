@@ -15,6 +15,7 @@ routes silently or loudly if missing — there is no validation-on-boot enforced
 | Var | Needed | What it does |
 |---|---|---|
 | `VTOP_BASE_URL` | no (default `https://vtopcc.vit.ac.in`) | Base URL for VTOP HTTP calls |
+| `VIT_PROXY_URL` | optional | HTTP CONNECT proxy for all `*.vit.ac.in` requests, e.g. `http://warp:40001`. Unset = direct. Needs Node 22.21+. |
 | `VIT_TLS_INSECURE` | **only if desperate** | `1` disables upstream cert verification wholesale. Never set it. |
 | `VTOP_USERNAME` / `VTOP_PASSWORD` | scripts only | Used by `scripts/` probes; not by the runtime |
 

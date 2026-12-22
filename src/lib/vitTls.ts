@@ -65,8 +65,19 @@ export function vitTlsOptions(): { ca?: string[]; rejectUnauthorized: boolean } 
     return { ca: VIT_CA, rejectUnauthorized: true };
 }
 
+/**
+ * Optional HTTP CONNECT proxy for every VIT request (the Compose setup points
+ * it at Cloudflare WARP). TLS still runs end to end with VIT, so the proxy
+ * sees hostnames only. Unset means direct; there is no silent fallback.
+ */
+export function vitProxyUrl(): string | undefined {
+    return process.env.VIT_PROXY_URL?.trim() || undefined;
+}
+
 export function vitHttpsAgent(opts: https.AgentOptions = {}): https.Agent {
+    const proxy = vitProxyUrl();
     return new https.Agent({
+        ...(proxy ? { proxyEnv: { HTTPS_PROXY: proxy } } : {}),
         // Reuse connections across requests: a fresh TLS handshake to VIT's
         // servers costs ~50-150ms, and one API request makes many VTOP calls.
         keepAlive: true,
