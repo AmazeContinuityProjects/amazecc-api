@@ -14,6 +14,7 @@ import { getMarks } from "@/lib/marks";
 import { ingestAtAttendance } from "@/lib/attendanceIngest";
 import { extractVtopRegisterNo } from "@/lib/parsers/student-profile";
 import { publicErrorMessage } from "@/lib/publicError";
+import { retryOnConnectionError } from "@/lib/retryOnConnectionError";
 
 async function batchAll<T, R>(
   items: T[],
@@ -218,7 +219,9 @@ export async function POST(req: Request) {
                         { headers: { Cookie: cookieHeader, "Content-Type": "application/x-www-form-urlencoded" } }
                     );
                     const regNo = extractVtopRegisterNo(profileRes.data);
-                    await ingestAtAttendance(regNo, courses, String(authorizedID));
+                    await retryOnConnectionError("[attendance] marks/enrollment ingestion", () =>
+                        ingestAtAttendance(regNo, courses, String(authorizedID)),
+                    );
                 } catch (err: unknown) {
                     // Optional side effect: attendance itself must stay available.
                     console.error(
