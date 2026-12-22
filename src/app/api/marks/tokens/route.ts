@@ -88,7 +88,7 @@ export async function POST(req: Request) {
     );
 
     const profile = parseStudentProfile(identityRes.data);
-    const regNumber = profile.registerNo || profile.applicationNumber;
+    const regNumber = profile.registerNo;
     if (!regNumber) {
       return fail(401, "vtop_identity_unresolved", {
         detail:

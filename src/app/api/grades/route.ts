@@ -81,7 +81,7 @@ export async function POST(req: Request) {
     const cookieHeader = Array.isArray(cookies) ? cookies.join("; ") : cookies;
 
     if (!csrf || !authorizedID) {
-      throw new Error("Cannot find _csrf or authorizedID");
+      return NextResponse.json({ success: false, error: "Missing csrf or authorizedID" }, { status: 400 });
     }
 
     const client = VTOPClient();

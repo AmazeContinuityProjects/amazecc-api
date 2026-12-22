@@ -13,13 +13,28 @@
  */
 import { Agent, fetch as undiciFetch } from "undici";
 import type { RequestInit as UndiciRequestInit } from "undici";
-import { VIT_CA } from "./vitTls";
+import { connectVit } from "./vitConnect";
+import { VIT_CA, vitProxyUrl } from "./vitTls";
 
-const vitAgent = new Agent({
-  connect: {
-    ca: VIT_CA,
-  },
-});
+const proxy = vitProxyUrl();
+const vitAgent = proxy
+  ? new Agent({
+      // Short keep-alive so fallback connections return to the proxy quickly.
+      keepAliveMaxTimeout: 4_000,
+      connect: ({ hostname, port, servername }, callback) => {
+        connectVit(proxy, {
+          host: hostname,
+          port: Number(port) || 443,
+          servername: servername || hostname,
+          ca: VIT_CA,
+          ALPNProtocols: ["http/1.1"],
+        }).then(
+          (socket) => callback(null, socket),
+          (err: Error) => callback(err, null),
+        );
+      },
+    })
+  : new Agent({ connect: { ca: VIT_CA } });
 
 type VitFetchInit = Omit<UndiciRequestInit, "dispatcher"> & {
   signal?: AbortSignal | null;

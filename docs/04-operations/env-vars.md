@@ -15,6 +15,7 @@ routes silently or loudly if missing — there is no validation-on-boot enforced
 | Var | Needed | What it does |
 |---|---|---|
 | `VTOP_BASE_URL` | no (default `https://vtopcc.vit.ac.in`) | Base URL for VTOP HTTP calls |
+| `VIT_PROXY_URL` | optional | HTTP CONNECT proxy for all `*.vit.ac.in` requests, e.g. `http://warp:40001`. Unset = direct. If the proxy fails, requests go direct and it is retried every 30s. |
 | `VIT_TLS_INSECURE` | **only if desperate** | `1` disables upstream cert verification wholesale. Never set it. |
 | `VTOP_USERNAME` / `VTOP_PASSWORD` | scripts only | Used by `scripts/` probes; not by the runtime |
 
@@ -25,6 +26,7 @@ routes silently or loudly if missing — there is no validation-on-boot enforced
 | `DATABASE_URL` | **REQUIRED** | pg connection string; falls back to `POSTGRES_URL`, `POSTGRES_PRISMA_URL`, `DATABASE_URL_UNPOOLED` |
 | `PG_CA_CERT` | recommended | CA cert for TLS; without it pg connects **without TLS verification** (libpq warns but works) |
 | `PG_POOL_MAX` | no (default 5) | Pool ceiling — raise only with evidence |
+| `PG_POOL_MIN` | optional | Database connections kept open while idle and opened at startup. Default `0`, right for serverless; use `2` on a long-running server. |
 
 ## Secrets & identity
 

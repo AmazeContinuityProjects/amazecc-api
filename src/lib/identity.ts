@@ -172,7 +172,7 @@ function detailsToOfficial(
 /** Student profile block (StudentProfileAllView) → identity. */
 function fromStudentProfile(profile: StudentProfileData): StudentIdentity {
   const result: StudentIdentity = {
-    regNo: profile.registerNo || profile.applicationNumber || null,
+    regNo: profile.registerNo || null,
     name: profile.name || null,
     mobile: profile.mobileNumber || null,
     dob: profile.dob || null,
