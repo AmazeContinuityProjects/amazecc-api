@@ -1,18 +1,13 @@
-import axios from "axios";
-import { vitHttpsAgent } from "@/lib/vitTls";
+import { createHttpClient } from "@/lib/clients/httpClient";
 
-const agent = vitHttpsAgent();
-
-const VitolClient = axios.create({
+const VitolClient = createHttpClient({
     baseURL: "https://vitolcc.vit.ac.in/",
-    httpsAgent: agent,
-    withCredentials: true,
+    timeout: 20000,
 });
 
-const VitolClient2 = axios.create({
+const VitolClient2 = createHttpClient({
     baseURL: "https://vitolcc1.vit.ac.in/",
-    httpsAgent: agent,
-    withCredentials: true,
+    timeout: 20000,
 });
 
 export default function getVitolClient(site: string) {
