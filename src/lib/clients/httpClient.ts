@@ -7,9 +7,11 @@
  * auto-parsing, axios-like errors with `response`, and `validateStatus` /
  * `maxRedirects` / `responseType` options.
  */
+import { inspect } from "node:util";
 import { Agent, fetch as undiciFetch } from "undici";
 import type { Headers as UndiciHeaders, RequestInit as UndiciRequestInit } from "undici";
-import { vitTlsOptions } from "@/lib/vitTls";
+import { connectVit } from "@/lib/vitConnect";
+import { vitProxyUrl, vitTlsOptions } from "@/lib/vitTls";
 
 export interface HttpRequestConfig {
   headers?: Record<string, string | string[] | undefined>;
@@ -58,6 +60,30 @@ export interface HttpClient {
   delete<T = any>(url: string, config?: HttpRequestConfig): Promise<HttpResponse<T>>;
 }
 
+/** Drop the query string and fragment: VTOP puts session identifiers there. */
+function pathOnly(url: unknown): string {
+  return typeof url === "string" ? url.replace(/[?#][^]*$/, "") : "";
+}
+
+// Printing a raw HttpError would dump the request headers (Cookie) and body.
+// Give it a log form that keeps only what helps debugging.
+Object.defineProperty(HttpError.prototype, inspect.custom, {
+  configurable: true,
+  enumerable: false,
+  value(this: HttpError): string {
+    const method = this.config?.method?.toUpperCase() ?? "";
+    const target = `${method} ${pathOnly(this.config?.url)}`.trim();
+    const detail = [target, this.response?.status && `status ${this.response.status}`, this.code]
+      .filter(Boolean)
+      .join(", ");
+    const frames = (this.stack ?? "")
+      .split("\n")
+      .filter((line) => /^\s+at /.test(line))
+      .join("\n");
+    return `HttpError: ${this.message}${detail ? ` (${detail})` : ""}${frames ? `\n${frames}` : ""}`;
+  },
+});
+
 export interface HttpClientOptions {
   baseURL?: string;
   headers?: Record<string, string>;
@@ -67,8 +93,26 @@ export interface HttpClientOptions {
 }
 
 // VIT's cert chain is pinned (see vitTls.ts); undici reuses connections per
-// origin by default, which is the keep-alive this API wants.
-const vitAgent = new Agent({ connect: { ...vitTlsOptions() } });
+// origin by default, which is the keep-alive this API wants. When
+// VIT_PROXY_URL is set, traffic goes through that HTTP CONNECT proxy with the
+// same direct fallback as the other VIT clients.
+const proxyUrl = vitProxyUrl();
+const tlsOptions = vitTlsOptions();
+const vitAgent = proxyUrl
+  ? new Agent({
+      connect: ({ hostname, port, servername }, callback) => {
+        connectVit(proxyUrl, {
+          host: hostname,
+          port: Number(port) || 443,
+          servername: servername || hostname,
+          ...tlsOptions,
+        }).then(
+          (socket) => callback(null, socket),
+          (err: Error) => callback(err, null)
+        );
+      },
+    })
+  : new Agent({ connect: { ...tlsOptions } });
 
 function toHeaders(headers: UndiciHeaders): HttpHeaders {
   const out: HttpHeaders = {};
