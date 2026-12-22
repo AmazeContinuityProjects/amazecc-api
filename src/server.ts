@@ -6,6 +6,7 @@
  * instrumentation.
  */
 import "dotenv/config";
+import "./lib/redactAxiosErrors";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { apiHeaders } from "./hono/middleware";
