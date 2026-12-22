@@ -70,7 +70,10 @@ function createPool(): Pool {
     }
   });
 
-  p.on('connect', () => {
+  p.on('connect', (client) => {
+    // The pool only listens for errors on idle clients. Without this, losing the
+    // connection while a client is checked out would crash the process.
+    client.on('error', (err) => console.error('[db] connection lost:', err.message));
     if (!poolCreationWarned) {
       // One-time log to confirm pool creation without leaking secrets
       const sanitized = connectionString.replace(/:\/\/[^@]+@/, '://***:***@');
