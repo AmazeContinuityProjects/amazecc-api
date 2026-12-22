@@ -26,6 +26,11 @@ function pgSslOptions(): { ca?: string; rejectUnauthorized: boolean } {
   return { rejectUnauthorized: false };
 }
 
+/** Connections kept open while idle. 0 suits serverless hosts; a long-running server wants a few. */
+function poolMin(): number {
+  return parseInt(process.env.PG_POOL_MIN || '0', 10) || 0;
+}
+
 function createPool(): Pool {
   const connectionString = getConnectionString();
   if (!connectionString) {
@@ -38,7 +43,11 @@ function createPool(): Pool {
     ssl: connectionString.includes('localhost') ? false : pgSslOptions(),
     // Serverless-friendly tuning: keep pool small to avoid exhausting PgBouncer / Neon limits
     max: parseInt(process.env.PG_POOL_MAX || '5', 10),
+    min: poolMin(),
     idleTimeoutMillis: 30_000,
+    // Holds NAT mappings open and lets the OS notice a dead peer while idle.
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 30_000,
     connectionTimeoutMillis: 10_000,
   });
 
@@ -61,7 +70,10 @@ function createPool(): Pool {
     }
   });
 
-  p.on('connect', () => {
+  p.on('connect', (client) => {
+    // The pool only listens for errors on idle clients. Without this, losing the
+    // connection while a client is checked out would crash the process.
+    client.on('error', (err) => console.error('[db] connection lost:', err.message));
     if (!poolCreationWarned) {
       // One-time log to confirm pool creation without leaking secrets
       const sanitized = connectionString.replace(/:\/\/[^@]+@/, '://***:***@');
@@ -78,6 +90,16 @@ export function getDbPool(): Pool {
     pool = createPool();
   }
   return pool;
+}
+
+/** Open the PG_POOL_MIN connections at startup so the first request does not wait for them. */
+export async function warmDbPool(): Promise<void> {
+  const min = poolMin();
+  if (min === 0 || !getConnectionString()) return;
+  const p = getDbPool();
+  const results = await Promise.allSettled(Array.from({ length: min }, () => p.query('SELECT 1')));
+  const failed = results.filter((r) => r.status === 'rejected').length;
+  if (failed > 0) console.warn(`[db] could not open ${failed} of ${min} warm connections; requests will connect on demand`);
 }
 
 // Helper for route handlers to map low-level pg errors to user-facing HTTP status

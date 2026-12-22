@@ -1,5 +1,5 @@
 import VTOPClient, { getVtopReferer } from "@/lib/clients/VTOPClient";
-import { parseStudentProfile, isRegistrationNumber } from "@/lib/parsers/student-profile";
+import { parseStudentProfile, VtopRegisterNoExtractionError } from "@/lib/parsers/student-profile";
 import { URLSearchParams } from "url";
 import { ownerKeyFor } from "./socialDb";
 import { verifyAmazeSession } from "./amazeId";
@@ -91,53 +91,24 @@ export async function identifyCaller(
     );
 
     const profile = parseStudentProfile(res.data);
-    const bodyObj = body as { regNo?: string; registerNo?: string; authorizedID?: string };
-    const bodyReg = typeof bodyObj.regNo === "string"
-      ? bodyObj.regNo.trim()
-      : typeof bodyObj.registerNo === "string"
-        ? bodyObj.registerNo.trim()
-        : "";
-    const authReg = typeof bodyObj.authorizedID === "string" ? bodyObj.authorizedID.trim() : authorizedID.trim();
-
-    // Prioritize actual registration number (e.g. 25BLC1081). VTOP login's
-    // authorizedID is the student's register number in this app, so use it as a
-    // reliable fallback when profile parsing/body hints don't yield one.
-    const validReg = (profile.registerNo && isRegistrationNumber(profile.registerNo))
-      ? profile.registerNo.toUpperCase()
-      : (bodyReg && isRegistrationNumber(bodyReg))
-        ? bodyReg.toUpperCase()
-        : (authReg && isRegistrationNumber(authReg))
-          ? authReg.toUpperCase()
-          : null;
-
-    const regNumber = validReg || profile.registerNo || profile.applicationNumber;
-    if (!regNumber) {
-      return {
-        ok: false,
-        status: 401,
-        error: "vtop_identity_unresolved",
-        detail: {
-          detail:
-            "VTOP returned no REGISTER NO for these cookies. The session is not this student's, or has expired.",
-        },
-      };
-    }
-
-    const resolvedRegNo =
-      validReg || (isRegistrationNumber(regNumber) ? String(regNumber).toUpperCase() : String(regNumber));
+    const regNumber = profile.registerNo;
+    if (!regNumber) return { ok: false, status: 401, error: "vtop_identity_unresolved" };
 
     return {
       ok: true,
       caller: {
         ownerKey: ownerKeyFor(regNumber),
         displayName: profile.name || "",
-        regNo: resolvedRegNo,
+        regNo: regNumber,
         cookies: cookieHeader,
         authorizedID,
         csrf,
       },
     };
   } catch (err: unknown) {
+    if (err instanceof VtopRegisterNoExtractionError) {
+      return { ok: false, status: 401, error: "vtop_identity_unresolved" };
+    }
     const message = err instanceof Error ? err.message : String(err);
     if (/\b401\b|unauthor|\bsession\b|invalid\s*csrf/i.test(message)) {
       return { ok: false, status: 401, error: "vtop_session_expired", detail: { detail: message } };
