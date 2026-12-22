@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { NextResponse } from "@/hono/next-compat";
 import { getDbPool } from '@/lib/db';
+import { verifyAmazeSession } from '@/lib/amazeId';
 
 // Cab-share session tokens. Issued by /api/cabshare/auth after a VTOP login,
 // so the reg number inside is one VTOP vouched for. Signed with a key derived
@@ -48,18 +49,34 @@ export interface CabshareCaller {
     reg_number: string;
 }
 
+/** The register number linked to the caller's Amaze ID, or the error to send back. */
+export async function requireLinkedRegNo(req: Request): Promise<string | NextResponse> {
+    const identity = await verifyAmazeSession(req);
+    if (!identity) {
+        return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    const reg = identity.vtopRegNo?.trim().toUpperCase();
+    return reg || NextResponse.json(
+        {
+            success: false,
+            error: 'profile_incomplete',
+            detail: { detail: 'Amaze ID is not linked to a VTOP reg number' },
+        },
+        { status: 403 }
+    );
+}
+
 /**
- * Resolves the caller from `Authorization: Bearer <cabshare token>`.
- * Returns a 401 response when the token is missing/invalid or the user row is gone.
+ * Resolves the caller from an Amaze ID linked to VTOP, or from an older
+ * `Authorization: Bearer <cabshare token>`.
  */
 export async function requireCabshareUser(req: Request): Promise<CabshareCaller | NextResponse> {
     const header = req.headers.get('Authorization');
-    const reg = header?.startsWith('Bearer ') ? verifyCabshareToken(header.slice(7)) : null;
+    let reg = header?.startsWith('Bearer ') ? verifyCabshareToken(header.slice(7)) : null;
     if (!reg) {
-        return NextResponse.json(
-            { success: false, error: 'Cab-share sign-in required' },
-            { status: 401 }
-        );
+        const linked = await requireLinkedRegNo(req);
+        if (linked instanceof NextResponse) return linked;
+        reg = linked;
     }
     const { rows } = await getDbPool().query(
         'SELECT user_id, reg_number FROM cabshare_users WHERE reg_number = $1 AND phone_number IS NOT NULL AND TRIM(phone_number) <> \'\'',

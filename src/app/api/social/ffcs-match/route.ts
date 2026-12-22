@@ -59,7 +59,7 @@ import { URLSearchParams } from "url";
 import VTOPClient, { getVtopReferer } from "@/lib/clients/VTOPClient";
 import { identifyCaller, readBody, type CallerIdentity } from "@/lib/socialCaller";
 import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rateLimit";
-import { ensureSchema as ensureSocialSchema, upsertPerson } from "@/lib/socialDb";
+import { ensureSchema as ensureSocialSchema, getPerson, upsertPerson } from "@/lib/socialDb";
 import { parseTimetable } from "@/lib/socialTimetable";
 import { getReport, isSupportedSemester, ReportUnavailableError, type FfcsReport } from "@/lib/ffcsReport";
 import {
@@ -196,9 +196,13 @@ export async function POST(req: Request) {
     return fail(400, "semester_not_supported", { detail: "No registration report for this semester" });
   }
 
-  const who = await identifyCaller(body as Parameters<typeof identifyCaller>[0]);
+  // Publishing reads the timetable from VTOP, so it needs the VTOP session.
+  const who = await identifyCaller(
+    body as Parameters<typeof identifyCaller>[0],
+    op === "publish" ? undefined : req
+  );
   if (!who.ok) return fail(who.status, who.error, who.detail);
-  const caller = who.caller;
+  const { caller } = who;
 
   try {
     if (op === "classes") {
@@ -210,9 +214,10 @@ export async function POST(req: Request) {
     const [report] = await Promise.all([getReport(semesterId), ensureSocialSchema(), ensureFfcsMatchSchema()]);
     await syncClassesFromReport(semesterId, report.offerings);
 
-    // Refreshes the display name from VTOP on every call, so a name is always
+    // Refreshes the display name whenever VTOP supplied it, so a name is always
     // the one VTOP holds for this student, and mints the public handle.
     const { handle } = await upsertPerson(caller.ownerKey, caller.displayName, caller.regNo);
+    if (!caller.displayName) caller.displayName = (await getPerson(caller.ownerKey))?.displayName ?? "";
     if (caller.regNo || caller.displayName) {
       await backfillRegisterNo(caller.ownerKey, semesterId, caller.regNo, caller.displayName, handle);
     }
