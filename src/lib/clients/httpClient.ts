@@ -201,7 +201,6 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
     options.log?.(method, url, res.status, ms);
 
     const responseHeaders = toHeaders(res.headers);
-    const contentType = res.headers.get("content-type") ?? "";
     let responseData: unknown;
     if (config.responseType === "arraybuffer") {
       responseData = Buffer.from(await res.arrayBuffer());
