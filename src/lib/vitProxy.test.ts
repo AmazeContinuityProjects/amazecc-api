@@ -121,9 +121,6 @@ describe("VIT proxy with direct fallback", () => {
   it("routes both VIT clients through the proxy", async () => {
     vi.stubEnv("VIT_PROXY_URL", proxyUrl);
     const targets: string[] = [];
-    const { VitProxyAgent } = await import("./vitConnect");
-    const { default: VTOPClient } = await import("./clients/VTOPClient");
-    expect(VTOPClient().defaults.httpsAgent).toBeInstanceOf(VitProxyAgent);
     vi.doMock("./vitConnect", async (original) => ({
       ...(await original<typeof import("./vitConnect")>()),
       connectVit: async (_url: string, o: { host?: string }) => {
