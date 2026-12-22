@@ -11,15 +11,14 @@
  * Use it for every outbound request to a *.vit.ac.in host - plain fetch()
  * will fail here, and the global flag must never come back.
  */
-import { Agent, fetch as undiciFetch } from "undici";
+import { Agent, ProxyAgent, fetch as undiciFetch } from "undici";
 import type { RequestInit as UndiciRequestInit } from "undici";
-import { VIT_CA } from "./vitTls";
+import { VIT_CA, vitProxyUrl } from "./vitTls";
 
-const vitAgent = new Agent({
-  connect: {
-    ca: VIT_CA,
-  },
-});
+const proxy = vitProxyUrl();
+const vitAgent = proxy
+  ? new ProxyAgent({ uri: proxy, requestTls: { ca: VIT_CA } })
+  : new Agent({ connect: { ca: VIT_CA } });
 
 type VitFetchInit = Omit<UndiciRequestInit, "dispatcher"> & {
   signal?: AbortSignal | null;
