@@ -39,23 +39,27 @@ export function parseAcknowledgement(html: string): AcknowledgementData {
 
   const tables = select(doc, "table");
 
-  for (const row of select(tables[0], "tr")) {
-    const cells = select(row, "td, th").map((c) => text(c));
-    // VTOP often renders student info as [label, value, label, value] per row.
-    for (let i = 0; i + 1 < cells.length; i += 2) {
-      setField(cells[i], cells[i + 1]);
+  if (tables[0]) {
+    for (const row of select(tables[0], "tr")) {
+      const cells = select(row, "td, th").map((c) => text(c));
+      // VTOP often renders student info as [label, value, label, value] per row.
+      for (let i = 0; i + 1 < cells.length; i += 2) {
+        setField(cells[i], cells[i + 1]);
+      }
     }
   }
 
-  for (const row of select(tables[1], "tr")) {
-    const cells = select(row, "td, th").map((c) => c.textContent.replace(/\s+/g, " ").trim());
-    if (cells.length < 3) continue;
-    const serialNo = (cells[0] || "").replace(/\.$/, "").trim();
-    const documentName = cells[1] || "";
-    const status = cells[cells.length - 1] || "";
-    if (!serialNo || !documentName) continue;
-    if (/^s\.?\s*no$/i.test(serialNo) || /document name/i.test(documentName)) continue;
-    result.documents.push({ serialNo, documentName, status });
+  if (tables[1]) {
+    for (const row of select(tables[1], "tr")) {
+      const cells = select(row, "td, th").map((c) => c.textContent.replace(/\s+/g, " ").trim());
+      if (cells.length < 3) continue;
+      const serialNo = (cells[0] || "").replace(/\.$/, "").trim();
+      const documentName = cells[1] || "";
+      const status = cells[cells.length - 1] || "";
+      if (!serialNo || !documentName) continue;
+      if (/^s\.?\s*no$/i.test(serialNo) || /document name/i.test(documentName)) continue;
+      result.documents.push({ serialNo, documentName, status });
+    }
   }
 
   return result;
