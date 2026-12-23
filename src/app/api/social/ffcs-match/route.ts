@@ -31,7 +31,7 @@
  *                 description: VTOP semester id, e.g. CH20262705
  *               op:
  *                 type: string
- *                 enum: [get, publish, visibility, leave]
+ *                 enum: [get, publish, visibility, leave, classes]
  *                 default: get
  *               source:
  *                 type: string
@@ -40,7 +40,7 @@
  *               classIds:
  *                 type: array
  *                 items: { type: string }
- *                 description: retired; planned publishing is disabled
+ *                 description: "`classes` only: narrows the list to some of the caller's own shared classes"
  *               discoverable:
  *                 type: boolean
  *                 description: visibility (required) and publish (default true)
@@ -169,32 +169,17 @@ async function buildState(
   };
 }
 
-export async function GET(req: Request) {
-  const url = new URL(req.url);
-  const semesterId = (url.searchParams.get("semesterId") ?? "").trim().toUpperCase();
-  if (!isSupportedSemester(semesterId)) {
-    return fail(400, "semester_not_supported", { detail: "No registration report for this semester" });
-  }
-
-  const classIdsParam = url.searchParams.get("classIds");
-  const classIds = classIdsParam
-    ? normaliseClassIds(classIdsParam.split(",").map((s) => s.trim()).filter(Boolean))
-    : [];
-
-  try {
-    const [report] = await Promise.all([getReport(semesterId), ensureSocialSchema(), ensureFfcsMatchSchema()]);
-    await syncClassesFromReport(semesterId, report.offerings);
-    const classes = await getClassRosters(semesterId, classIds);
-    return NextResponse.json({ success: true, semesterId, classes });
-  } catch (err: unknown) {
-    if (err instanceof ReportUnavailableError) return fail(502, "report_unavailable", { detail: err.message });
-    const message = err instanceof Error ? err.message : String(err);
-    if (/DATABASE_URL|ECONNREFUSED|connect/i.test(message)) {
-      return fail(503, "database_unavailable", { detail: "The friend finder needs the database" });
-    }
-    console.error("ffcs-match GET error:", message);
-    return fail(500, "internal_error");
-  }
+/**
+ * Class lists name students, so a caller only gets the classes they share
+ * themselves, and only while they can be found too (same rule as matches).
+ */
+async function sharedClassRosters(caller: CallerIdentity, semesterId: string, requested: string[]) {
+  await Promise.all([ensureSocialSchema(), ensureFfcsMatchSchema()]);
+  const entry = await getEntry(caller.ownerKey, semesterId);
+  if (!entry?.discoverable) return [];
+  const wanted = new Set(requested);
+  const classIds = entry.classIds.filter((id) => !wanted.size || wanted.has(id));
+  return classIds.length ? getClassRosters(semesterId, classIds) : [];
 }
 
 export async function POST(req: Request) {
@@ -211,31 +196,17 @@ export async function POST(req: Request) {
     return fail(400, "semester_not_supported", { detail: "No registration report for this semester" });
   }
 
-  if (op === "classes") {
-    try {
-      const [report] = await Promise.all([getReport(semesterId), ensureSocialSchema(), ensureFfcsMatchSchema()]);
-      await syncClassesFromReport(semesterId, report.offerings);
-      const classIds = Array.isArray(body.classIds)
-        ? normaliseClassIds(body.classIds.map(String))
-        : [];
-      const classes = await getClassRosters(semesterId, classIds);
-      return NextResponse.json({ success: true, semesterId, classes });
-    } catch (err: unknown) {
-      if (err instanceof ReportUnavailableError) return fail(502, "report_unavailable", { detail: err.message });
-      const message = err instanceof Error ? err.message : String(err);
-      if (/DATABASE_URL|ECONNREFUSED|connect/i.test(message)) {
-        return fail(503, "database_unavailable", { detail: "The friend finder needs the database" });
-      }
-      console.error("ffcs-match classes error:", message);
-      return fail(500, "internal_error");
-    }
-  }
-
   const who = await identifyCaller(body as Parameters<typeof identifyCaller>[0]);
   if (!who.ok) return fail(who.status, who.error, who.detail);
   const caller = who.caller;
 
   try {
+    if (op === "classes") {
+      const requested = Array.isArray(body.classIds) ? normaliseClassIds(body.classIds.map(String)) : [];
+      const classes = await sharedClassRosters(caller, semesterId, requested);
+      return NextResponse.json({ success: true, semesterId, classes });
+    }
+
     const [report] = await Promise.all([getReport(semesterId), ensureSocialSchema(), ensureFfcsMatchSchema()]);
     await syncClassesFromReport(semesterId, report.offerings);
 
