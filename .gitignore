@@ -46,3 +46,8 @@ dev-server.log
 scripts/
 vtop-probe-findings.json
 tmp-vtop-inspect/
+
+# Real student data: saved VTOP pages and anything made from them. Never commit.
+vtop-snapshots/
+login-session.json
+parity.test.ts.snap
