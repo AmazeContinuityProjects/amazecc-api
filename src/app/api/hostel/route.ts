@@ -55,7 +55,7 @@ export async function POST(req: Request) {
 
         const client = VTOPClient();
 
-        const hostelResPromise = client.post(
+        const loadProfile = () => client.post(
             "/vtop/studentsRecord/StudentProfileAllView",
             new URLSearchParams({
                 verifyMenu: "true",
@@ -72,7 +72,7 @@ export async function POST(req: Request) {
             }
         );
 
-        await client.post(
+        const openLeave = () => client.post(
             "/vtop/hostels/student/leave/1",
             new URLSearchParams({
                 verifyMenu: "true",
@@ -89,7 +89,7 @@ export async function POST(req: Request) {
             }
         );
 
-        const leaveResPromise = client.post(
+        const loadLeaveHistory = () => client.post(
             "/vtop/hostels/student/leave/6",
             new URLSearchParams({
                 history: "",
@@ -108,7 +108,7 @@ export async function POST(req: Request) {
             }
         );
 
-        const activeLeaveResPromise = client.post(
+        const loadActiveLeave = () => client.post(
             "/vtop/hostels/student/leave/4",
             new URLSearchParams({
                 status: "",
@@ -127,9 +127,16 @@ export async function POST(req: Request) {
             }
         );
 
-        // The three leave/profile calls are independent: overlap them.
-        const [leaveRes, activeLeaveRes] = await Promise.all([leaveResPromise, activeLeaveResPromise]);
-        const hostelRes = await hostelResPromise;
+        // VTOP mixes up the leave pages when they load at the same time, so
+        // they take turns. Awaiting everything together also means a failed
+        // request is always caught, instead of stopping the server.
+        const [hostelRes, [leaveRes, activeLeaveRes]] = await Promise.all([
+            loadProfile(),
+            (async () => {
+                await openLeave();
+                return [await loadLeaveHistory(), await loadActiveLeave()] as const;
+            })(),
+        ]);
 
         const hostelDoc = loadHtml(hostelRes.data);
         const leaveDoc = loadHtml(leaveRes.data);
