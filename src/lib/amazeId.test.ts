@@ -56,8 +56,38 @@ describe("verifyAmazeSession", () => {
 
   it("still resolves Bearer sessions through get-session", async () => {
     vi.stubEnv("BETTER_AUTH_SECRET", "");
-    fetchMock.mockResolvedValueOnce(Response.json({ session: { expiresAt: "2999-01-01" }, user }));
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith("/oauth2/userinfo")
+        ? Response.json(null, { status: 401 })
+        : Response.json({ session: { expiresAt: "2999-01-01" }, user })
+    );
     expect(await verifyAmazeSession(request({ authorization: "Bearer sess" }))).toMatchObject({ id: "u1" });
-    expect(fetchMock.mock.calls[0][0]).toBe("https://auth.amazecc.com/api/auth/get-session");
+    expect(fetchMock.mock.calls.at(-1)![0]).toBe("https://auth.amazecc.com/api/auth/get-session");
+  });
+
+  it("resolves an opaque OAuth access token through userinfo", async () => {
+    // This host has no AUTH_DB, so the admin dashboard's Bearer token can only
+    // be checked by asking the auth origin (OIDC userinfo).
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith("/oauth2/userinfo")
+        ? Response.json({ sub: "u1", email: "s@example.com", name: "S", role: "admin", permissions: "qbank" })
+        : Response.json({ session: null, user: null })
+    );
+    expect(await verifyAmazeSession(request({ authorization: "Bearer opaque-token" }))).toEqual({
+      id: "u1",
+      email: "s@example.com",
+      name: "S",
+      role: "admin",
+      permissions: ["qbank"],
+      vtopRegNo: null,
+    });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://auth.amazecc.com/api/auth/oauth2/userinfo");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer opaque-token");
+  });
+
+  it("fails closed when userinfo rejects the token", async () => {
+    fetchMock.mockResolvedValue(Response.json({ error: "invalid_token" }, { status: 401 }));
+    expect(await verifyAmazeSession(request({ authorization: "Bearer revoked" }))).toBeNull();
   });
 });

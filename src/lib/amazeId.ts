@@ -147,6 +147,22 @@ export function verifyAmazeSession(req: Request): Promise<AmazeIdIdentity | null
 
 /** Resolve a session against auth.amazecc.com. Returns null for any failure. */
 async function verifySession(req: Request): Promise<AmazeIdIdentity | null> {
+  const bearer = /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "");
+  // better-auth session cookies are signed (`<token>.<signature>`); an OAuth
+  // access token (what the admin dashboard sends) is opaque. Check the form we
+  // were handed first so neither case pays for a pointless round-trip.
+  if (bearer && !bearer[1]!.includes(".")) {
+    const identity = await verifyAccessToken(bearer[1]!);
+    if (identity) return identity;
+  }
+
+  const identity = await verifySessionCookie(req);
+  if (identity || !bearer) return identity;
+  return verifyAccessToken(bearer[1]!);
+}
+
+/** Resolve the Better Auth session cookie (or a signed Bearer session token). */
+async function verifySessionCookie(req: Request): Promise<AmazeIdIdentity | null> {
   const token = headerToken(req);
   if (!token || !signatureValid(token)) return null;
 
@@ -165,6 +181,38 @@ async function verifySession(req: Request): Promise<AmazeIdIdentity | null> {
     if (session.expiresAt && new Date(session.expiresAt).getTime() <= Date.now()) return null;
 
     return toIdentity(user);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolve an OAuth access token through the auth origin's userinfo endpoint.
+ *
+ * This host has no AUTH_DB binding (the amazecc-auth D1 database), so it cannot
+ * hash-look-up an access token the way the Cloudflare Worker can. userinfo is
+ * the OIDC-standard way to ask auth.amazecc.com who the token belongs to; it
+ * also carries the RBAC claims (role, permissions) through
+ * `customUserInfoClaims`. A revoked or expired token answers non-2xx.
+ */
+async function verifyAccessToken(token: string): Promise<AmazeIdIdentity | null> {
+  try {
+    const res = await fetch(`${authBase()}/api/auth/oauth2/userinfo`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return null;
+    const payload = (await res.json()) as Record<string, unknown> | null;
+    if (!payload || typeof payload !== "object") return null;
+    return toIdentity({
+      id: payload.sub,
+      email: payload.email,
+      name: payload.name,
+      role: payload.role,
+      permissions: payload.permissions,
+      vtopRegNo: payload.vtopRegNo,
+    });
   } catch {
     return null;
   }
