@@ -1,6 +1,23 @@
+import cluster from "node:cluster";
 import { NextResponse } from "@/hono/next-compat";
 
 const hits = new Map<string, number[]>();
+
+// With several copies of the API (see hono/processes.ts), each tells the others
+// about its hits, so a limit counts for the whole server.
+interface HitMessage {
+  type: "rate-limit-hit";
+  key: string;
+  at: number;
+}
+
+export function recordRemoteHit(message: unknown): void {
+  const hit = message as Partial<HitMessage> | null;
+  if (hit?.type !== "rate-limit-hit" || typeof hit.key !== "string" || typeof hit.at !== "number") return;
+  hits.set(hit.key, [...(hits.get(hit.key) ?? []), hit.at]);
+}
+
+if (cluster.isWorker) process.on("message", recordRemoteHit);
 
 export function checkRateLimit(
   key: string,
@@ -21,6 +38,9 @@ export function checkRateLimit(
 
   timestamps.push(now);
   hits.set(key, timestamps);
+  if (cluster.isWorker && process.connected) {
+    process.send?.({ type: "rate-limit-hit", key, at: now } satisfies HitMessage);
+  }
 
   return {
     allowed: true,
