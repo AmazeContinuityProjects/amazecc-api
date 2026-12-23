@@ -1,3 +1,4 @@
+import { publicErrorMessage } from "./publicError";
 import type { HttpClient } from "@/lib/clients/httpClient";
 import { URLSearchParams } from "url";
 import { attr, loadHtml, select, text } from "@/lib/html/parsec";
@@ -110,7 +111,7 @@ async function runSemesterProxy(
       );
       semesters[opt.text] = { ...parseVtopHtml(dataResp.data) };
     } catch (e: unknown) {
-      semesters[opt.text] = { error: e instanceof Error ? e.message : String(e) };
+      semesters[opt.text] = { error: publicErrorMessage(e) };
     }
   }
   return { semesters };
@@ -144,7 +145,7 @@ export async function runVtopProxy(name: string, creds: ProxyCreds): Promise<Pro
     console.error(`${name} error:`, err);
     return {
       status: 500,
-      body: { success: false, error: err instanceof Error ? err.message : String(err) },
+      body: { success: false, error: publicErrorMessage(err) },
     };
   }
 }
