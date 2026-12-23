@@ -1,5 +1,6 @@
 import { NextResponse, after } from "@/hono/next-compat";
 import type { HttpResponse } from "@/lib/clients/httpClient";
+import { analyticsId } from "@/lib/analyticsId";
 import { syncClubsBackground } from "@/lib/syncClubs";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { checkRateLimit, rateLimitResponse, getClientIp } from "@/lib/rateLimit";
@@ -171,6 +172,7 @@ export async function POST(req: Request) {
             cookies: allCookies,
             csrf: new_csrf,
             authorizedID,
+            analyticsId: analyticsId(authorizedID),
         }, { status: 200 });
 
     } catch (err: unknown) {
