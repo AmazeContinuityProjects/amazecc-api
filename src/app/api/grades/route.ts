@@ -3,7 +3,7 @@ import VTOPClient from "@/lib/clients/VTOPClient";
 import { loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
 import { URLSearchParams } from "url";
 import { CGPA, CurriculumItem } from "@/types/data/grades";
-import { fetchAllGradesHistory } from "@/lib/grades/fetchAllGradesHistory";
+import { fetchAllGradesHistory, parseKnownGrades } from "@/lib/grades/fetchAllGradesHistory";
 import type { GradeResultsMap } from "@/types/data/allgrades";
 
 type EffectiveCourse = {
@@ -76,7 +76,7 @@ function mergeEffectiveIntoSemesters(semesters: GradeResultsMap, effective: Effe
  */
 export async function POST(req: Request) {
   try {
-    const { cookies, authorizedID, csrf } = await req.json().catch(() => ({}));
+    const { cookies, authorizedID, csrf, known } = await req.json().catch(() => ({}));
 
     const cookieHeader = Array.isArray(cookies) ? cookies.join("; ") : cookies;
 
@@ -93,6 +93,7 @@ export async function POST(req: Request) {
       authorizedID: String(authorizedID),
       csrf: String(csrf),
       client,
+      known: parseKnownGrades(known),
     });
     // Keep an early failure from becoming an unhandled rejection.
     historyPromise.catch(() => {});

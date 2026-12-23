@@ -20,11 +20,31 @@ async function batchAll<T, R>(items: T[], fn: (item: T) => Promise<R>, concurren
   return results;
 }
 
+/**
+ * Courses the app already holds mark details for: semester -> course ID ->
+ * `grade|grandTotal`. Details are fetched again only when that value changed,
+ * so a returning student costs one request per semester, not one per course.
+ */
+export type KnownGrades = Record<string, Record<string, string>>;
+
+/** Keep only well-formed entries of a client-supplied value. */
+export function parseKnownGrades(value: unknown): KnownGrades {
+  const known: KnownGrades = Object.create(null);
+  if (!value || typeof value !== "object") return known;
+  for (const [semId, courses] of Object.entries(value)) {
+    if (!courses || typeof courses !== "object") continue;
+    const entries = Object.entries(courses).filter((e): e is [string, string] => typeof e[1] === "string");
+    known[semId] = Object.assign(Object.create(null), Object.fromEntries(entries));
+  }
+  return known;
+}
+
 export async function fetchAllGradesHistory(args: {
   cookieHeader: string;
   authorizedID: string;
   csrf: string;
   client?: HttpClient;
+  known?: KnownGrades;
 }): Promise<GradeResultsMap> {
   const { cookieHeader, authorizedID, csrf } = args;
   const client = args.client ?? VTOPClient();
@@ -47,6 +67,11 @@ export async function fetchAllGradesHistory(args: {
   async function fetchGradeDetail(grade: GradeItem, semId: string): Promise<GradeItem> {
     if (!grade.courseId) {
       grade.details = null;
+      return grade;
+    }
+
+    if (args.known?.[semId]?.[grade.courseId] === `${grade.grade}|${grade.grandTotal}`) {
+      grade.unchanged = true;
       return grade;
     }
 

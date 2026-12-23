@@ -28,6 +28,8 @@ export type GradeItem = {
     courseId: string | null;
     details?: GradeBreakdown[] | null;
     range?: GradeRange;
+    /** Same grade and total as the app already has; it keeps its saved details. */
+    unchanged?: true;
 };
 
 export type SemesterGradeResult = {
