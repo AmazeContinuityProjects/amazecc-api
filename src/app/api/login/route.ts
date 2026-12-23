@@ -50,6 +50,11 @@ const VTOP_REQUEST_TIMEOUT_MS = 15_000;
 
 class DeadlineError extends Error {}
 
+/** One line per login, so captcha misreads can be told from wrong passwords. Never log who it was. */
+function logOutcome(outcome: "ok" | "captcha" | "password" | "password expired" | "unknown" | "timeout" | "error"): void {
+    console.log(`[login] ${outcome === "ok" ? "ok" : `failed: ${outcome}`}`);
+}
+
 function withDeadline<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
     return new Promise<T>((resolve, reject) => {
         const timer = setTimeout(() => reject(new DeadlineError(message)), ms);
@@ -131,14 +136,18 @@ export async function POST(req: Request) {
         if (/authorizedidx/i.test(dashboardHtml)) {
             isAuthorized = true;
         } else if (/invalid\s*captcha/i.test(dashboardHtml)) {
+            logOutcome("captcha");
             return NextResponse.json({ success: false, message: "Invalid Captcha" }, { status: 401 });
         } else if (/invalid\s*(user\s*name|login\s*id|user\s*id)\s*\/\s*password/i.test(dashboardHtml)) {
+            logOutcome("password");
             return NextResponse.json({ success: false, message: "Invalid Username / Password" }, { status: 401 });
         } else if (/months/i.test(dashboardHtml)) {
+            logOutcome("password expired");
             return NextResponse.json({ success: false, message: "Please visit VTOP and change your password, it has expired after the usual 3 month period"})
         }
 
         if (!isAuthorized) {
+            logOutcome("unknown");
             return NextResponse.json({
                 success: false,
                 message: "Login failed for an unknown reason.",
@@ -159,6 +168,7 @@ export async function POST(req: Request) {
         // Amaze ID, so login only establishes the VTOP session here.
         after(() => syncClubsBackground(allCookies, new_csrf, authorizedID));
 
+        logOutcome("ok");
         return NextResponse.json({
             success: true,
             message: "Login successful!",
@@ -168,6 +178,7 @@ export async function POST(req: Request) {
         }, { status: 200 });
 
     } catch (err: unknown) {
+        logOutcome(err instanceof DeadlineError ? "timeout" : "error");
         console.error(err);
         if (err instanceof DeadlineError) {
             return NextResponse.json(
