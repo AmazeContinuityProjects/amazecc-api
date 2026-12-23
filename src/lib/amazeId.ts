@@ -7,7 +7,9 @@
  * session cookie is checked locally with the shared BETTER_AUTH_SECRET first,
  * so a forged cookie never costs an upstream round-trip.
  *
- * Clients send either:
+ * Clients send one of:
+ *   - `Authorization: DPoP <access token>` plus a `DPoP` proof header (the app).
+ *     auth.amazecc.com checks the token and the one-time proof,
  *   - `Authorization: Bearer <token>` (token may be `<id>.<signature>`), or
  *   - the Better Auth session cookie `better-auth.session_token=<token>`.
  *
@@ -36,7 +38,7 @@ function authBase(): string {
 
 function headerToken(req: Request): string | null {
   const auth = req.headers.get("authorization") ?? "";
-  const match = /^(?:Bearer|DPoP)\s+(\S+)$/i.exec(auth);
+  const match = /^Bearer\s+(\S+)$/i.exec(auth);
   if (match) return match[1]!;
   const cookie = req.headers.get("cookie") ?? "";
   for (const part of cookie.split(";")) {
@@ -73,8 +75,78 @@ function signatureValid(signed: string): boolean {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+/** Public addresses of this API. A proof is only good for the address it was made for. */
+function publicOrigins(): string[] {
+  return (process.env.API_PUBLIC_ORIGINS || "https://api.amazecc.com,https://backup.amazecc.com")
+    .split(",")
+    .map((origin) => origin.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+}
+
+/**
+ * The public URL the client called. TLS ends at the proxy, so `req.url` has the
+ * wrong scheme here. The Host header only picks from our own addresses: trusting
+ * it would accept a proof the student made for some other site.
+ */
+function publicUrl(req: Request): string | null {
+  const url = new URL(req.url);
+  const host = (req.headers.get("host") ?? url.host).toLowerCase();
+  const origin = publicOrigins().find((o) => URL.canParse(o) && new URL(o).host === host);
+  return origin ? `${origin}${url.pathname}` : null;
+}
+
+function toIdentity(user: Record<string, unknown>): AmazeIdIdentity {
+  const role = user.role === "superadmin" || user.role === "admin" ? user.role : "user";
+  return {
+    id: String(user.id ?? ""),
+    email: String(user.email ?? ""),
+    name: String(user.name ?? ""),
+    role,
+    permissions:
+      role === "superadmin" ? [] : parsePermissions(typeof user.permissions === "string" ? user.permissions : null),
+    vtopRegNo: typeof user.vtopRegNo === "string" ? user.vtopRegNo : null,
+  };
+}
+
+async function verifyDpopToken(req: Request, token: string): Promise<AmazeIdIdentity | null> {
+  const proof = req.headers.get("dpop");
+  const url = publicUrl(req);
+  if (!proof || !url) return null;
+  try {
+    const res = await fetch(`${authBase()}/api/auth/token/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ token, proof, method: req.method, url }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) {
+      console.error(`[amaze-id] token check failed: HTTP ${res.status}`);
+      return null;
+    }
+    const payload = (await res.json()) as { active?: boolean; user?: Record<string, unknown> } | null;
+    return payload?.active === true && payload.user ? toIdentity(payload.user) : null;
+  } catch (err) {
+    console.error("[amaze-id] token check failed:", err instanceof Error ? err.message : "unknown error");
+    return null;
+  }
+}
+
+// A proof works once, but a request may be checked more than once on its way through.
+const checked = new WeakMap<Request, Promise<AmazeIdIdentity | null>>();
+
+/** Resolve the caller's Amaze ID. Returns null for any failure. */
+export function verifyAmazeSession(req: Request): Promise<AmazeIdIdentity | null> {
+  let result = checked.get(req);
+  if (!result) {
+    const dpop = /^DPoP\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "");
+    result = dpop ? verifyDpopToken(req, dpop[1]!) : verifySession(req);
+    checked.set(req, result);
+  }
+  return result;
+}
+
 /** Resolve a session against auth.amazecc.com. Returns null for any failure. */
-export async function verifyAmazeSession(req: Request): Promise<AmazeIdIdentity | null> {
+async function verifySession(req: Request): Promise<AmazeIdIdentity | null> {
   const token = headerToken(req);
   if (!token || !signatureValid(token)) return null;
 
@@ -92,16 +164,7 @@ export async function verifyAmazeSession(req: Request): Promise<AmazeIdIdentity 
     if (!session || !user) return null;
     if (session.expiresAt && new Date(session.expiresAt).getTime() <= Date.now()) return null;
 
-    const role = user.role === "superadmin" || user.role === "admin" ? user.role : "user";
-    const vtopRegNo = typeof user.vtopRegNo === "string" ? user.vtopRegNo : null;
-    return {
-      id: String(user.id ?? ""),
-      email: String(user.email ?? ""),
-      name: String(user.name ?? ""),
-      role,
-      permissions: role === "superadmin" ? [] : parsePermissions(typeof user.permissions === "string" ? user.permissions : null),
-      vtopRegNo,
-    };
+    return toIdentity(user);
   } catch {
     return null;
   }

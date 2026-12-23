@@ -10,7 +10,7 @@ import { bodyLimit } from "hono/body-limit";
 const ALLOWED_ORIGIN = "*";
 const ALLOWED_METHODS = "GET, POST, PUT, DELETE, OPTIONS, PATCH";
 const ALLOWED_HEADERS =
-  "Content-Type, Authorization, X-Requested-With, X-CSRF-Token, Accept, Accept-Version, Content-Length, Content-MD5, Date, X-Api-Version, X-Club-Id";
+  "Content-Type, Authorization, X-Requested-With, X-CSRF-Token, Accept, Accept-Version, Content-Length, Content-MD5, Date, X-Api-Version, X-Club-Id, DPoP";
 
 const RESPONSE_HEADERS: Record<string, string> = {
   // Let cross-origin callers read what they need to save a returned file

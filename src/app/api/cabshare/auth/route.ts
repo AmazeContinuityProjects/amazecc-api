@@ -6,7 +6,7 @@ import { solveCaptcha } from "../../login/solveCaptcha";
 import { getDbPool } from "@/lib/db";
 import { attr, loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
 import { checkRateLimit, rateLimitResponse, getClientIp } from "@/lib/rateLimit";
-import { signCabshareToken } from "@/lib/cabshareAuth";
+import { requireLinkedRegNo, signCabshareToken } from "@/lib/cabshareAuth";
 
 export async function POST(req: Request) {
     const rl = checkRateLimit(`cabshare-auth:${getClientIp(req)}`, 5, 60000);
@@ -15,6 +15,22 @@ export async function POST(req: Request) {
     try {
         const body = await req.json().catch(() => ({}));
         const { username, password, phone_number } = body;
+
+        // Amaze ID: the register number is already verified, so no VTOP login.
+        if (!username && !password && req.headers.get("authorization")) {
+            const reg = await requireLinkedRegNo(req);
+            if (reg instanceof NextResponse) return reg;
+            // An empty phone number means "not given yet"; every other route refuses it.
+            const { rows } = await getDbPool().query(
+                `INSERT INTO cabshare_users (name, phone_number, reg_number)
+                 VALUES ($1, '', $1)
+                 ON CONFLICT (reg_number) DO UPDATE SET updated_at = NOW()
+                 RETURNING user_id, name, phone_number, reg_number`,
+                [reg]
+            );
+            return NextResponse.json({ success: true, user: rows[0], phone_required: !rows[0].phone_number?.trim() });
+        }
+
         const normalizedPhone = typeof phone_number === "string" ? phone_number.trim() : "";
 
         if (!username || !password || !normalizedPhone) {

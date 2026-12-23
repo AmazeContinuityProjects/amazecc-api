@@ -19,6 +19,7 @@ import { verifyAmazeSession } from "./amazeId";
 
 export type CallerIdentity = {
   ownerKey: string;
+  /** The name VTOP holds. Empty for Amaze ID callers, whose name is self-chosen. */
   displayName: string;
   regNo: string;
   cookies: string;
@@ -49,7 +50,7 @@ export async function identifyCaller(
         ok: true,
         caller: {
           ownerKey: ownerKeyFor(regNo),
-          displayName: identity.name,
+          displayName: "",
           regNo,
           cookies: "",
           authorizedID: regNo,

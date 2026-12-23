@@ -542,22 +542,19 @@ export type ClassRosterEntry = {
   faculty: string;
   credits: string;
   room: string;
-  registerNos: string[];
   students: ClassRosterStudent[];
 };
 
 /**
- * Query class numbers along with the register numbers and student details in each class.
+ * The given classes with the students in them who chose to be found.
  */
 export async function getClassRosters(
   semesterId: string,
-  classIds?: string[]
+  classIds: string[]
 ): Promise<ClassRosterEntry[]> {
   const pool = getDbPool();
-  const filterByClasses = Array.isArray(classIds) && classIds.length > 0;
-
-  const query = filterByClasses
-    ? `SELECT c.class_id, c.course_code, c.course_title, c.course_type, c.slot, c.faculty, c.credits, c.room, c.register_nos,
+  const { rows } = await pool.query(
+    `SELECT c.class_id, c.course_code, c.course_title, c.course_type, c.slot, c.faculty, c.credits, c.room,
               COALESCE(
                 json_agg(
                   json_build_object(
@@ -574,30 +571,10 @@ export async function getClassRosters(
           AND r.class_id = c.class_id
         WHERE c.semester_id = $1
           AND c.class_id = ANY($2::text[])
-        GROUP BY c.class_id, c.course_code, c.course_title, c.course_type, c.slot, c.faculty, c.credits, c.room, c.register_nos
-        ORDER BY c.course_code, c.class_id`
-    : `SELECT c.class_id, c.course_code, c.course_title, c.course_type, c.slot, c.faculty, c.credits, c.room, c.register_nos,
-              COALESCE(
-                json_agg(
-                  json_build_object(
-                    'regNo', r.register_no,
-                    'name', r.display_name,
-                    'handle', r.handle
-                  ) ORDER BY r.display_name
-                ) FILTER (WHERE r.register_no IS NOT NULL AND r.discoverable),
-                '[]'::json
-              ) AS students
-         FROM ${FFCS_CLASSES_TABLE} c
-         LEFT JOIN ${FFCS_CLASS_REGISTRATIONS_TABLE} r
-           ON r.semester_id = c.semester_id
-          AND r.class_id = c.class_id
-        WHERE c.semester_id = $1
-          AND (c.register_nos <> '{}' OR r.register_no IS NOT NULL)
-        GROUP BY c.class_id, c.course_code, c.course_title, c.course_type, c.slot, c.faculty, c.credits, c.room, c.register_nos
-        ORDER BY c.course_code, c.class_id`;
-
-  const params = filterByClasses ? [semesterId, classIds] : [semesterId];
-  const { rows } = await pool.query(query, params);
+        GROUP BY c.class_id, c.course_code, c.course_title, c.course_type, c.slot, c.faculty, c.credits, c.room
+        ORDER BY c.course_code, c.class_id`,
+    [semesterId, classIds]
+  );
 
   return rows.map((r) => ({
     classId: r.class_id as string,
@@ -608,7 +585,6 @@ export async function getClassRosters(
     faculty: (r.faculty as string) || "",
     credits: (r.credits as string) || "",
     room: (r.room as string) || "",
-    registerNos: (r.register_nos as string[]) || [],
     students: (r.students as ClassRosterStudent[]) || [],
   }));
 }
