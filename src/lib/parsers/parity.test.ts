@@ -7,6 +7,9 @@
  *
  * Fixtures come from tmp-vtop-inspect/ (repo) or ../vtop-snapshots/ (dump
  * harness output); cases are skipped when the file is absent.
+ *
+ * The output holds the same private data as the page (bank details, logins), so
+ * it is saved in a parity-output folder beside those pages, never in src/.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -83,22 +86,29 @@ const CASES: Case[] = [
   { name: "social-timetable/parse", file: "timetable-grid__CH20262701.html", run: (h) => parseTimetable(h, "CH20262701") },
 ];
 
-function resolveFixture(file: string): string | null {
+interface Fixture {
+  html: string;
+  output: string;
+}
+
+function resolveFixture({ name, file }: Case): Fixture | null {
   for (const root of [FIXTURES, SNAPSHOTS]) {
     const candidate = path.join(root, file);
-    if (fs.existsSync(candidate)) return candidate;
+    if (fs.existsSync(candidate)) {
+      return { html: candidate, output: path.join(root, "parity-output", `${name.replaceAll("/", "__")}.json`) };
+    }
   }
   return null;
 }
 
 describe("parser parity (cheerio -> Parsec)", () => {
   for (const c of CASES) {
-    const fixture = resolveFixture(c.file);
-    it.skipIf(!fixture)(`${c.name} [${c.file}]`, () => {
-      const html = fs.readFileSync(fixture!, "utf8");
+    const fixture = resolveFixture(c);
+    it.skipIf(!fixture)(`${c.name} [${c.file}]`, async () => {
+      const html = fs.readFileSync(fixture!.html, "utf8");
       const out = c.run(html);
       console.log(c.name, "->", JSON.stringify(out).length, "bytes");
-      expect(out).toMatchSnapshot(c.name);
+      await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot(fixture!.output);
     });
   }
 });
