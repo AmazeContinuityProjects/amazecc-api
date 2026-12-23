@@ -3,6 +3,7 @@ import { collapse, loadHtml, select, text } from "@/lib/html/parsec";
 import { URLSearchParams } from "url";
 import type { HttpClient } from "@/lib/clients/httpClient";
 import { parseGradeHistoryHtml } from "@/lib/grades/parseGradeHistory";
+import { LaneBusyError } from "@/lib/lanes";
 import { GradeItem, GradeResultsMap, GradeBreakdown } from "@/types/data/allgrades";
 
 async function batchAll<T, R>(items: T[], fn: (item: T) => Promise<R>, concurrency: number): Promise<R[]> {
@@ -121,7 +122,8 @@ export async function fetchAllGradesHistory(args: {
       });
 
       grade.details = (breakdown.length ? breakdown : null) as unknown as GradeBreakdown[] | null;
-    } catch {
+    } catch (err: unknown) {
+      if (err instanceof LaneBusyError) throw err;
       grade.details = null;
     }
 
@@ -156,6 +158,8 @@ export async function fetchAllGradesHistory(args: {
 
       return { gpa: parsed.gpa, grades: detailed };
     } catch (err) {
+      // Too busy is not "no grades": fail so the app keeps what it already has.
+      if (err instanceof LaneBusyError) throw err;
       console.warn(`Error fetching semester ${semId}:`, err);
       return null;
     }

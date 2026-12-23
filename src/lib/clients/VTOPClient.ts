@@ -1,4 +1,5 @@
-import { createHttpClient, type HttpClient } from "@/lib/clients/httpClient";
+import { createHttpClient, type HttpClient, type HttpRequestConfig } from "@/lib/clients/httpClient";
+import { createLanes } from "@/lib/lanes";
 
 /**
  * VTOP base URL, overridable per deployment/campus via env.
@@ -13,7 +14,7 @@ export function getVtopReferer(): string {
   return `${getVtopBaseUrl()}/vtop/open/page`;
 }
 
-const ChennaiClient: HttpClient = createHttpClient({
+const http: HttpClient = createHttpClient({
   baseURL: getVtopBaseUrl(),
   headers: {
     "User-Agent": "Mozilla/5.0 ...",
@@ -24,6 +25,32 @@ const ChennaiClient: HttpClient = createHttpClient({
   //   [vtop] POST /vtop/processViewStudentAttendance 200 1234ms
   log: (method, url, status, ms) => console.log(`[vtop] ${method} ${url} ${status} ${ms}ms`),
 });
+
+/** Requests open to VTOP at once, across every student on this server. */
+function maxLanes(): number {
+  const n = Number.parseInt(process.env.VTOP_MAX_LANES ?? "", 10);
+  return n > 0 ? n : 100;
+}
+
+const lanes = createLanes({
+  size: maxLanes(),
+  maxWaitMs: 30_000,
+  onBusy: ({ size, waiting }) => console.warn(`[vtop] all ${size} lanes busy, ${waiting} waiting`),
+});
+
+/** One turn per VTOP session. Requests without one yet (sign-in) each get their own. */
+function laneKey(config?: HttpRequestConfig): unknown {
+  const headers = config?.headers ?? {};
+  const cookie = headers.Cookie ?? headers.cookie;
+  return cookie ? String(cookie) : Symbol("no session");
+}
+
+const ChennaiClient: HttpClient = {
+  get: (url, config) => lanes.run(laneKey(config), () => http.get(url, config)),
+  post: (url, data, config) => lanes.run(laneKey(config), () => http.post(url, data, config)),
+  put: (url, data, config) => lanes.run(laneKey(config), () => http.put(url, data, config)),
+  delete: (url, config) => lanes.run(laneKey(config), () => http.delete(url, config)),
+};
 
 export default function VTOPClient(): HttpClient {
   return ChennaiClient;

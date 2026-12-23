@@ -68,11 +68,17 @@ function withDeadline<T>(work: Promise<T>, ms: number, message: string): Promise
 
 export async function POST(req: Request) {
     const ip = getClientIp(req);
-    const rl = checkRateLimit(`login:${ip}`, 5, 60000);
-    if (!rl.allowed) return rateLimitResponse(rl.retryAfterMs);
+    // Students on one campus or hostel network share an address, so the network
+    // limit is loose and each student on it has their own strict one.
+    const network = checkRateLimit(`login:${ip}`, 60, 60000);
+    if (!network.allowed) return rateLimitResponse(network.retryAfterMs);
 
     try {
         const {  username, password  } = await req.json().catch(()=>({}));
+        const student = String(username ?? "").trim().toUpperCase().slice(0, 64);
+        const rl = checkRateLimit(`login:${ip}:${student}`, 5, 60000);
+        if (!rl.allowed) return rateLimitResponse(rl.retryAfterMs);
+
         const client = VTOPClient();
 
         const { allCookies, dashboardHtml } = await withDeadline(

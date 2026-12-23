@@ -13,6 +13,7 @@ import {
 import { getMarks } from "@/lib/marks";
 import { ingestAtAttendance } from "@/lib/attendanceIngest";
 import { extractVtopRegisterNo } from "@/lib/parsers/student-profile";
+import { LaneBusyError } from "@/lib/lanes";
 import { publicErrorMessage } from "@/lib/publicError";
 import { retryOnConnectionError } from "@/lib/retryOnConnectionError";
 
@@ -278,6 +279,7 @@ export async function POST(req: Request) {
                 if (detail.registrationDate) course.registrationDate = detail.registrationDate;
                 if (detail.attendanceDate) course.attendanceDate = detail.attendanceDate;
             } catch (err: unknown) {
+                if (err instanceof LaneBusyError) throw err;
                 console.error(
                     `Failed fetching detail for ${course.courseCode}`,
                     (err instanceof Error ? err.message : String(err))
