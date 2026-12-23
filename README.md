@@ -71,7 +71,13 @@ Auth instance Hono uses. Set:
   the signed `better-auth.session_token` locally before calling the auth origin.
 - `AUTH_BASE_URL` — optional, defaults to `https://auth.amazecc.com`.
 
-Send either `Authorization: Bearer <session token>` or the session cookie.
+- `API_PUBLIC_ORIGINS` — optional, comma-separated public addresses of this API.
+  Defaults to `https://api.amazecc.com,https://backup.amazecc.com`. App sign-ins
+  are refused on any other address.
+
+The app sends `Authorization: DPoP <access token>` with a `DPoP` proof header,
+which `POST /api/auth/token/verify` on the auth origin checks. Other clients send
+`Authorization: Bearer <session token>` or the session cookie.
 VTOP-scrape flows still use VTOP's own `_csrf` token from the live session; Amaze
 ID flows are cookie/Bearer based and need no CSRF token of their own.
 
