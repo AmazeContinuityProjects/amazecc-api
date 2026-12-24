@@ -41,7 +41,9 @@
  *       400:
  *         description: Bad Request
  *       401:
- *         description: Unauthorized
+ *         description: The VTOP session has expired
+ *       502:
+ *         description: VTOP did not answer, or did not show the page
  *       500:
  *         description: Internal Server Error
  */
@@ -49,6 +51,7 @@
 import { NextResponse } from "@/hono/next-compat";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { attr, loadHtml, select, selectFirst, text } from "@/lib/html/parsec";
+import { describeVtopFailure, requireVtopPage } from "@/lib/vtopFailure";
 import { URLSearchParams } from "url";
 
 /**
@@ -120,12 +123,7 @@ export async function POST(req: Request) {
       }
     );
 
-    const html = resp.data;
-    if (!html || typeof html !== "string") {
-      return NextResponse.json({ hasRegistration: false, error: "Empty response from VTOP" }, { status: 200 });
-    }
-
-    const doc = loadHtml(html);
+    const doc = loadHtml(requireVtopPage(resp.data));
 
     const busRouteId = attr(selectFirst(doc, "#busRouteId"), "value") || "";
 
@@ -175,9 +173,9 @@ export async function POST(req: Request) {
     });
   } catch (error: unknown) {
     console.error("Transport fetch error:", error);
-    return NextResponse.json(
-      { hasRegistration: false, error: (error instanceof Error ? error.message : String(error)) || "Failed to fetch transport data" },
-      { status: 200 }
-    );
+    // Never a 200 with `hasRegistration: false`: the app would save it and tell
+    // a student who paid for a bus that they have none.
+    const { status, ...failure } = describeVtopFailure(error);
+    return NextResponse.json({ success: false, ...failure }, { status });
   }
 }
