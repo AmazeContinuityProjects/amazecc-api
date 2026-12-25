@@ -3,7 +3,7 @@
  * to signed-in students, so searching needs the student's library login too.
  * Book details and copies are still public.
  */
-import { createHash } from "node:crypto";
+import { randomBytes, scrypt } from "node:crypto";
 import { XMLParser } from "fast-xml-parser";
 import { collapse, loadHtml, select, selectFirst, selectText, type Container } from "./html/parsec";
 import { vitFetch } from "./vitFetch";
@@ -88,10 +88,14 @@ const MAX_SESSIONS = 500;
 /** Signed-in cookies, kept in memory only, so a search does not sign in each time. */
 const sessions = new Map<string, { jar: Map<string, string>; until: number }>();
 
+// Slow and salted for this process, so a memory dump does not give passwords away.
+const SALT = randomBytes(16);
 const sessionKey = ({ card, password }: KohaLogin) =>
-  createHash("sha256").update(`${card}\0${password}`).digest("base64");
+  new Promise<string>((resolve, reject) =>
+    scrypt(`${card}\0${password}`, SALT, 32, (err, key) => (err ? reject(err) : resolve(key.toString("base64")))),
+  );
 
-async function signIn(login: KohaLogin): Promise<Map<string, string>> {
+async function signIn(login: KohaLogin, id: string): Promise<Map<string, string>> {
   const jar = new Map<string, string>();
   await opac(jar, "opac-user.pl");
   const html = await opac(jar, "opac-user.pl", {
@@ -102,19 +106,20 @@ async function signIn(login: KohaLogin): Promise<Map<string, string>> {
   if (isLoginPage(html)) throw new KohaError("Wrong card number or password.", 401);
   const now = Date.now();
   for (const [key, s] of sessions) if (s.until < now || sessions.size >= MAX_SESSIONS) sessions.delete(key);
-  sessions.set(sessionKey(login), { jar, until: now + SESSION_MS });
+  sessions.set(id, { jar, until: now + SESSION_MS });
   return jar;
 }
 
 /** Reads a page as the student, signing in again if the saved session ended. */
 async function page(login: KohaLogin, path: string): Promise<string> {
-  const saved = sessions.get(sessionKey(login));
+  const id = await sessionKey(login);
+  const saved = sessions.get(id);
   if (saved && saved.until > Date.now()) {
     const html = await opac(saved.jar, path);
     if (!isLoginPage(html)) return html;
-    sessions.delete(sessionKey(login));
+    sessions.delete(id);
   }
-  const html = await opac(await signIn(login), path);
+  const html = await opac(await signIn(login, id), path);
   if (isLoginPage(html)) throw new KohaError("VIT's library did not keep you signed in. Try again.", 502);
   return html;
 }
@@ -155,7 +160,7 @@ const ACCOUNT_PAGES = {
 
 export async function libraryAccount(login: KohaLogin) {
   // Always a fresh sign-in, so a changed password is noticed.
-  sessions.delete(sessionKey(login));
+  sessions.delete(await sessionKey(login));
   const summary = loadHtml(await page(login, ACCOUNT_PAGES.summary));
   const pages: Record<string, KohaPage> = { summary: parsePage(summary) };
   for (const key of ["charges", "checkouts", "history"] as const) {
