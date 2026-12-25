@@ -5,10 +5,12 @@
  * headers and startup checks mirror the old Next middleware and
  * instrumentation.
  */
+import type { Server } from "node:http";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { apiHeaders, limitBody } from "./hono/middleware";
 import { mountRoutes } from "./hono/routes.generated";
+import { attachVitRelay, relayEnabled } from "./hono/vitRelay";
 import { runStartupChecks } from "./hono/startup";
 import { warmDbPool } from "./lib/db";
 
@@ -27,11 +29,15 @@ app.notFound((c) => c.text("Not Found", 404));
 
 app.get("/healthz", (c) => c.json({ ok: true }));
 
+// Lets the website ask whether this server offers Private sign-in.
+app.get("/api/relay", (c) => c.json({ enabled: relayEnabled() }));
+
 const port = Number(process.env.PORT || 3000);
 
-serve({ fetch: app.fetch, port, hostname: "0.0.0.0" }, (info) => {
+const server = serve({ fetch: app.fetch, port, hostname: "0.0.0.0" }, (info) => {
   console.log(`Hono server listening on http://0.0.0.0:${info.port}`);
 });
 
+attachVitRelay(server as Server);
 void runStartupChecks();
 void warmDbPool();

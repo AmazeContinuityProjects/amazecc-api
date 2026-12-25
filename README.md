@@ -62,6 +62,14 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) to see the API docs.
 
+### Private sign-in relay
+
+`VIT_RELAY=1` turns on `/api/relay/<site>:443`, a WebSocket relay that lets the
+website sign in to VTOP, Event Hub and Moodle without this server being able to
+read the password. It is off by default, reaches only those three sites, accepts
+only TLS and logs nothing. `VIT_RELAY_MAX` (default 100) caps open connections.
+See `src/hono/vitRelay.ts`.
+
 ### Amaze ID (Better Auth)
 
 Admin and social identity are resolved at `auth.amazecc.com`, the same Better

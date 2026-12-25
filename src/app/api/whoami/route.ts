@@ -165,7 +165,7 @@ function hasApaarData(parsed: ParsedVtopPage, html: string): boolean {
 
 export async function POST(req: Request) {
   try {
-    const { cookies, authorizedID, csrf } = await req.json().catch(() => ({}));
+    const { cookies, authorizedID, csrf, skipCredentials } = await req.json().catch(() => ({}));
     const cookieHeader = Array.isArray(cookies) ? cookies.join("; ") : cookies;
     if (!csrf || !authorizedID) {
       return NextResponse.json({ success: false, error: "Missing csrf or authorizedID" }, { status: 400 });
@@ -199,6 +199,12 @@ export async function POST(req: Request) {
     ] as const;
     const results: Record<string, { html: string; error: string | null }> = {};
     for (const [name, url] of sources) {
+      // Private sign-in reads this page in the browser: it lists passwords for
+      // the student's other college accounts, which we then never receive.
+      if (name === "credentials" && skipCredentials === true) {
+        results[name] = { html: "", error: null };
+        continue;
+      }
       results[name] = await post(name, url);
     }
 

@@ -15,6 +15,7 @@ export function sharedLimits(processes: number, env: NodeJS.ProcessEnv = process
   return {
     VTOP_MAX_LANES: split("VTOP_MAX_LANES", 100),
     PG_POOL_MAX: split("PG_POOL_MAX", 5),
+    VIT_RELAY_MAX: split("VIT_RELAY_MAX", 100),
   };
 }
 

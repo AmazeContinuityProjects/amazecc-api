@@ -82,6 +82,9 @@ importers:
       web-push:
         specifier: ^3.6.7
         version: 3.6.7(supports-color@10.2.2)
+      ws:
+        specifier: ^8.21.0
+        version: 8.21.0
     devDependencies:
       '@types/node':
         specifier: ^24
@@ -101,6 +104,9 @@ importers:
       '@types/web-push':
         specifier: ^3.6.4
         version: 3.6.4
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
       cheerio:
         specifier: ^1.2.0
         version: 1.2.0
@@ -1258,6 +1264,9 @@ packages:
 
   '@types/web-push@3.6.4':
     resolution: {integrity: sha512-GnJmSr40H3RAnj0s34FNTcJi1hmWFV5KXugE0mYWnYhgTAHLJ/dJKAwDmvPJYMke0RplY2XE9LnM4hqSqKIjhQ==}
+
+  '@types/ws@8.18.2':
+    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
 
   '@typescript-eslint/eslint-plugin@8.76.0':
     resolution: {integrity: sha512-zZlTnZBaPtAuFcbFsFjUU5DcAj47rn4YH6I1gmIt9KqWYwsSjVDM6Sw/HlahpynfX/a2tTu3ybRCqUeuLMWS2g==}
@@ -3248,6 +3257,10 @@ snapshots:
   '@types/swagger-jsdoc@6.0.4': {}
 
   '@types/web-push@3.6.4':
+    dependencies:
+      '@types/node': 24.19.5
+
+  '@types/ws@8.18.2':
     dependencies:
       '@types/node': 24.19.5
 

@@ -58,7 +58,18 @@ interface Assingment {
 
 export async function POST(req: Request) {
     try {
-        const {  username, pass  } = await req.json().catch(()=>({}));
+        const {  username, pass, moodleSession  } = await req.json().catch(()=>({}));
+
+        // Private sign-in: the browser signed in to Moodle itself and sends only
+        // the temporary session, so there is no password here to receive.
+        if (typeof moodleSession === "string" && moodleSession) {
+            const dashboard = await LMSClient.get("/my/", { headers: { Cookie: moodleSession } });
+            if (!/"sesskey":"[^"]+"/.test(dashboard.data) || /id="login"/.test(dashboard.data)) {
+                return NextResponse.json({ error: "Your Moodle session has expired.", code: "moodle_session_expired" }, { status: 401 });
+            }
+            return NextResponse.json(await readAssignments(dashboard.data, moodleSession), { status: 200 });
+        }
+
         if (!username || !pass) {
             return NextResponse.json({ error: "Username and password are required." }, { status: 400 });
         }
@@ -105,16 +116,21 @@ async function ScrapeLMS(username: string, password: string): Promise<Assingment
             }
         });
 
-        const sesskeyMatch = redirectRes.data.match(/"sesskey":"([^"]+)"/);
-        const sesskey = sesskeyMatch?.[1];
-
-        if (!sesskey) {
+        if (!/"sesskey":"[^"]+"/.test(redirectRes.data)) {
             throw new Error("Cannot find sesskey");
         }
 
+        return await readAssignments(redirectRes.data, loginCookies);
+    } catch (err: unknown) {
+        console.error("Error:", (err instanceof Error ? err.message : String(err)));
+        throw err;
+    }
+}
 
-
-        const calendarEventsCurrent = extractCalendarEvents(redirectRes.data);
+/** Reads every assignment on a signed-in student's Moodle dashboard. */
+async function readAssignments(dashboardHtml: string, loginCookies: string): Promise<Assingment[]> {
+    try {
+        const calendarEventsCurrent = extractCalendarEvents(dashboardHtml);
 
         // const prevMonthHTML = await fetchCalendarMonthHTML(
         //     sesskey,
