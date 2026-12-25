@@ -1143,8 +1143,7 @@
     "path": "/api/notifications/reminders",
     "methods": [
       "GET",
-      "POST",
-      "DELETE"
+      "POST"
     ],
     "auth": "none",
     "body": [

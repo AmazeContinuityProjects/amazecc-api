@@ -12,7 +12,7 @@ reach the server.
 | File | What |
 |---|---|
 | `src/lib/pushReminders.ts` | Batch validation (max 200, next 15 days, base64 ciphertext up to 2 KB, browser push services only) |
-| `src/app/api/notifications/reminders/route.ts` | `GET` gives the public key to subscribe with; `POST` replaces a browser's pending reminders; `DELETE` forgets the browser |
+| `src/app/api/notifications/reminders/route.ts` | `GET` gives the public key to subscribe with; `POST` replaces a browser's pending reminders, and an empty list forgets the browser |
 | `src/lib/reminderSender.ts` | Every minute, sends what is due; drops reminders over 10 minutes late and browsers that are gone |
 | `src/app/api/admin/migrate/route.ts` | `reminder_devices` and `push_reminders` tables |
 
