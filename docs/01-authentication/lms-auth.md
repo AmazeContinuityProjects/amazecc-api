@@ -1,6 +1,6 @@
 ---
 title: "LMS and Koha auth"
-description: "Moodle (LMS/Vitol) login credentials passed per-request, and the public Koha OPAC proxies."
+description: "Moodle (LMS/Vitol) login credentials passed per-request, and the Koha library login."
 ---
 
 # LMS and Koha auth
@@ -27,15 +27,18 @@ Vitol additionally accepts a `vitolSite` for campuses with multiple Vitol instan
 
 ## Koha library — `/api/koha/*`
 
-Koha endpoints are **public read-only proxies** of `webopaccc.vit.ac.in`: search, availability, detail, OPAC RSS. No credentials needed. They exist so the app can show availability without CORS issues and without teaching the browser Koha's URL scheme.
-
-`/api/koha/patron` is the one exception — it's a patron account scrape and needs your library card number + catalogue pin:
+VIT's library site (`webopaccc.vit.ac.in`) shows its catalogue only to signed-in students, so both of these take the library card number and password in the JSON body:
 
 ```json
-{ "card": "<card>", "password": "<pin>", "page": 1 }
+{ "card": "<card>", "password": "<password>" }
 ```
 
-The response is a page of your loans/holds — a snapshot, not persisted, not reused. Your pin rides in the request body; the API stores nothing.
+- `/api/koha/search` signs in and searches the catalogue.
+- `/api/koha/patron` signs in and reads the account: summary, charges, checkout history and search history.
+
+The password is used for that request and never stored or logged. The API keeps the library's session cookie in memory for ten minutes, so a search does not sign in each time. A wrong login is a 401, and 20 wrong logins in ten minutes block that address for a while.
+
+`/api/koha/detail` (one book and its copies) is public and needs no login.
 
 ## Where to next
 

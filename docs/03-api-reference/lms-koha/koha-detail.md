@@ -1,6 +1,6 @@
 ---
 title: "Detail"
-description: "LMS & Koha - GET /api/koha/detail. Koha biblio detail proxy. ?biblionumber"
+description: "LMS & Koha - GET /api/koha/detail. One book and its copies. Public, no login."
 ---
 
 {/* generated: aapi2 */}
@@ -10,7 +10,7 @@ import { EndpointTry } from "/snippets/endpoint-try.jsx";
 
 # `GET /api/koha/detail`
 
-> **In one line:** Koha biblio detail proxy. ?biblionumber
+> **In one line:** One book and its copies. Public, no login.
 
 ## Auth
 
@@ -38,6 +38,8 @@ import { EndpointTry } from "/snippets/endpoint-try.jsx";
 > Full shape: `{success,book}`
 
 Field-by-field breakdown with types: [Response shapes ->](../../05-reference/response-shapes/lms-koha.md)
+
+**Rate limit:** 240/min/IP
 
 ## Try it live
 

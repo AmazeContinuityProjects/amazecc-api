@@ -1,6 +1,6 @@
 ---
 title: "Search"
-description: "LMS & Koha - GET /api/koha/search. Public Koha OPAC RSS search proxy. ?idx&q&count&offset — idx is the search-index selector (kw/title/...)."
+description: "LMS & Koha - POST /api/koha/search. Library catalogue search. VIT shows its catalogue only to signed-in students, so it needs the library card and password; they are used for t"
 ---
 
 {/* generated: aapi2 */}
@@ -8,9 +8,9 @@ description: "LMS & Koha - GET /api/koha/search. Public Koha OPAC RSS search pro
 import { EndpointTry } from "/snippets/endpoint-try.jsx";
 
 
-# `GET /api/koha/search`
+# `POST /api/koha/search`
 
-> **In one line:** Public Koha OPAC RSS search proxy. ?idx&q&count&offset — idx is the search-index selector (kw/title/...).
+> **In one line:** Library catalogue search. VIT shows its catalogue only to signed-in students, so it needs the library card and password; they are used for this request and never stored. idx is kw, ti, au, su or nb.
 
 ## Auth
 
@@ -19,12 +19,17 @@ import { EndpointTry } from "/snippets/endpoint-try.jsx";
 
 ## Request
 
-**Method:** GET  
+**Method:** POST  
 **Path:** `/api/koha/search`
 
 | Field | Required | Type notes |
 |---|---|---|
-| _none_ | - | - |
+| `card` | required | see code |
+| `password` | required | see code |
+| `q` | required | see code |
+| `idx` | optional | see code |
+| `offset` | optional | see code |
+| `count` | optional | see code |
 
 ## Response
 
@@ -32,24 +37,31 @@ import { EndpointTry } from "/snippets/endpoint-try.jsx";
 {
   "success": true,
   "books": "...",
-  "total": 1,
-  "query": "...",
-  "count": 1,
-  "offset": "..."
+  "total": 1
 }
 ```
 
-> Full shape: `{success,books,total,query,count,offset}`
+> Full shape: `{success,books,total}`
 
 Field-by-field breakdown with types: [Response shapes ->](../../05-reference/response-shapes/lms-koha.md)
 
+**Rate limit:** 240/min/IP
+
 ## Try it live
 
-<EndpointTry path="/api/koha/search" method="get" auth="none" />
+<EndpointTry path="/api/koha/search" method="post" auth="none" />
 
 ## curl
 
 ```bash
-curl -X GET "https://api.amazecc.com/api/koha/search" \
-  -H "Content-Type: application/json"
+curl -X POST "https://api.amazecc.com/api/koha/search" \
+  -H "Content-Type: application/json" \
+  -d '{
+           "card": "...",
+           "password": "<your password>",
+           "q": "...",
+           "idx": "...",
+           "offset": "...",
+           "count": 10
+         }'
 ```

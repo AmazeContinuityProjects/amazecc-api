@@ -79,7 +79,7 @@ Honest answer, route by route:
 | Social (FFCS Partners) | 8 | [Response shapes: Social](./social.md) |
 | QBank | 12 | [Response shapes: QBank](./qbank.md) |
 | GoRobo Shop | 4 | [Response shapes: GoRobo Shop](./gorobo.md) |
-| LMS & Koha | 6 | [Response shapes: LMS & Koha](./lms-koha.md) |
+| LMS & Koha | 5 | [Response shapes: LMS & Koha](./lms-koha.md) |
 | Faculty Directory | 2 | [Response shapes: Faculty](./faculty.md) |
 | CabShare | 10 | [Response shapes: CabShare](./cabshare.md) |
 | Admin | 39 | [Response shapes: Admin](./admin.md) |

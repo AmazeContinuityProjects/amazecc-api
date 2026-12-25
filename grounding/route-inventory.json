@@ -613,13 +613,20 @@
   {
     "path": "/api/koha/search",
     "methods": [
-      "GET"
+      "POST"
     ],
     "auth": "none",
-    "body": [],
-    "returns": "{success,books,total,query,count,offset}",
-    "rl": "-",
-    "notes": "Public Koha OPAC RSS search proxy. ?idx&q&count&offset — idx is the search-index selector (kw/title/...).",
+    "body": [
+      "card",
+      "password",
+      "q",
+      "idx?",
+      "offset?",
+      "count?"
+    ],
+    "returns": "{success,books,total}",
+    "rl": "240/min/IP",
+    "notes": "Library catalogue search. VIT shows its catalogue only to signed-in students, so it needs the library card and password; they are used for this request and never stored. idx is kw, ti, au, su or nb.",
     "cat": "lms"
   },
   {
@@ -630,20 +637,8 @@
     "auth": "none",
     "body": [],
     "returns": "{success,book}",
-    "rl": "-",
-    "notes": "Koha biblio detail proxy. ?biblionumber",
-    "cat": "lms"
-  },
-  {
-    "path": "/api/koha/availability",
-    "methods": [
-      "GET"
-    ],
-    "auth": "none",
-    "body": [],
-    "returns": "{success,items}",
-    "rl": "-",
-    "notes": "Koha item availability proxy. ?biblionumbers=comma,list",
+    "rl": "240/min/IP",
+    "notes": "One book and its copies. Public, no login.",
     "cat": "lms"
   },
   {
@@ -654,12 +649,11 @@
     "auth": "none",
     "body": [
       "card",
-      "password",
-      "page?"
+      "password"
     ],
-    "returns": "{success,data,page} / {error}",
-    "rl": "-",
-    "notes": "Patron account scrape (opac-user.pl etc.) via CGI. Koha credentials in body — session never stored server-side.",
+    "returns": "{success,info,pages}",
+    "rl": "60/min/IP",
+    "notes": "Library account: summary, charges, checkout history and search history. The password is used for this request and never stored. 401 on a wrong login; 20 wrong logins in 10 minutes block the address for a while.",
     "cat": "lms"
   },
   {

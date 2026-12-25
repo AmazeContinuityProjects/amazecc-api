@@ -114,10 +114,9 @@ description: "Every one of the 127 routes: method, path, auth requirement and ra
 
 | Method | Path | Auth | Rate limit |
 |---|---|---|---|
-| get | `/api/koha/availability` | public | — |
 | get | `/api/koha/detail` | public | — |
-| post | `/api/koha/patron` | public | — |
-| get | `/api/koha/search` | public | — |
+| post | `/api/koha/patron` | library card | — |
+| post | `/api/koha/search` | library card | — |
 | post | `/api/lms-data` | Moodle creds | — |
 | post | `/api/vitol-data` | Moodle creds | — |
 
