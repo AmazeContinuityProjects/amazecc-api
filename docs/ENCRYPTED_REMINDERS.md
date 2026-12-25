@@ -11,23 +11,23 @@ reach the server.
 
 | File | What |
 |---|---|
-| `src/lib/pushReminders.ts` | Batch validation (max 200, next 15 days, base64 ciphertext ≤ 2 KB) + push body |
-| `src/app/api/notifications/reminders/route.ts` | `POST` replaces a subscription's pending reminders; `DELETE` removes them |
-| `src/app/api/admin/migrate/route.ts` | `push_reminders` table (cascades with `push_subscriptions`) |
-| `src/app/api/cron/reminders/route.ts` | Sends due reminders (drops ones > 30 min late), prunes dead subscriptions |
+| `src/lib/pushReminders.ts` | Batch validation (max 200, next 15 days, base64 ciphertext up to 2 KB, browser push services only) |
+| `src/app/api/notifications/reminders/route.ts` | `POST` replaces a browser's pending reminders; `DELETE` forgets the browser |
+| `src/lib/reminderSender.ts` | Every minute, sends what is due; drops reminders over 10 minutes late and browsers that are gone |
+| `src/app/api/admin/migrate/route.ts` | `reminder_devices` and `push_reminders` tables |
 
-`POST` / `DELETE` take `{ endpoint, auth, ... }`: the push subscription's own
-endpoint and `auth` secret must match a stored row, so only that browser can
-set its reminders.
+The body is `{ endpoint, p256dh, auth, reminders }`: the first three are the
+browser's own push subscription. No student ID is sent or stored. `auth` must
+match the stored one, so only that browser can change its reminders.
 
-## To deploy
+Several copies of the API can run the timer: taking a reminder deletes it, so
+each is sent once at most.
 
-1. Deploy this branch.
-2. Run `/api/admin/migrate` once (creates `push_reminders`).
-3. Keep `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `CRON_SECRET`
-   set (already used by the VITOL reminders).
-4. Make sure the cron calls `/api/cron/reminders` every 5 minutes.
+## To switch on
 
-Until this is deployed the app's upload gets a 404 and stays quiet.
+1. Create the two tables (see `admin/migrate`).
+2. Set `REMINDERS=1`. `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`
+   must be the pair the website subscribes with.
+3. Restart the API.
 
-Tests: `src/lib/pushReminders.test.ts`.
+Until then the route answers 404 and the app shows reminders only while open.

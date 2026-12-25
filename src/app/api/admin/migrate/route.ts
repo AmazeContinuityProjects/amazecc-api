@@ -92,10 +92,17 @@ export async function POST(req: Request) {
         created_at TIMESTAMPTZ DEFAULT now()
       );
 
-      -- Encrypted reminders (lib/pushReminders.ts): only send time + ciphertext.
+      -- Encrypted reminders (lib/pushReminders.ts): the browser's push address,
+      -- the send time and ciphertext. Never a student ID.
+      CREATE TABLE IF NOT EXISTS reminder_devices (
+        endpoint TEXT PRIMARY KEY,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
       CREATE TABLE IF NOT EXISTS push_reminders (
         id BIGSERIAL PRIMARY KEY,
-        endpoint TEXT NOT NULL REFERENCES push_subscriptions(endpoint) ON DELETE CASCADE,
+        endpoint TEXT NOT NULL REFERENCES reminder_devices(endpoint) ON DELETE CASCADE,
         send_at TIMESTAMPTZ NOT NULL,
         payload TEXT NOT NULL,
         created_at TIMESTAMPTZ DEFAULT now()

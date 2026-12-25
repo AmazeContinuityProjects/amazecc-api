@@ -1,6 +1,14 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getDbPool } from '@/lib/db';
-import { parseReminderBatch } from '@/lib/pushReminders';
+import { NextRequest, NextResponse } from "@/hono/next-compat";
+import { getDbPool } from "@/lib/db";
+import { isPushEndpoint, parseReminderBatch } from "@/lib/pushReminders";
+import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rateLimit";
+import { remindersEnabled } from "@/lib/reminderSender";
+
+const limit = (req: NextRequest) => {
+  // Generous: a whole hostel can share one address.
+  const r = checkRateLimit(`reminders:${getClientIp(req)}`, 300, 60_000);
+  return r.allowed ? null : rateLimitResponse(r.retryAfterMs);
+};
 
 /**
  * @openapi
@@ -8,87 +16,84 @@ import { parseReminderBatch } from '@/lib/pushReminders';
  *   post:
  *     tags:
  *       - Notifications
- *     summary: Replace this push subscription's pending encrypted reminders
+ *     summary: Replace this browser's pending encrypted reminders
  *     description: >
- *       Body `{ endpoint, auth, reminders: [{ at: ISO time, c: base64 ciphertext }] }`.
- *       `endpoint` and `auth` must match a stored push subscription (they are
- *       the subscription's own secrets, so only that browser can set its
- *       reminders). Ciphertext is encrypted on the device; the server only
- *       stores it and pushes it at `at`.
+ *       Body `{ endpoint, p256dh, auth, reminders: [{ at: ISO time, c: base64 ciphertext }] }`.
+ *       The first three are the browser's own push subscription. Reminders are
+ *       encrypted on the device; the server stores them without a student ID
+ *       and pushes each one at `at`.
  *     responses:
  *       200:
  *         description: Stored
  *       400:
  *         description: Bad Request
+ *       403:
+ *         description: The address is known with different keys
  *       404:
- *         description: Unknown subscription
+ *         description: Reminders are switched off on this server
  *   delete:
  *     tags:
  *       - Notifications
- *     summary: Remove every pending reminder for this subscription
+ *     summary: Forget this browser and its pending reminders
  *     responses:
  *       200:
  *         description: Removed
  */
 export async function POST(req: NextRequest) {
-    let body: unknown;
-    try {
-        body = await req.json();
-    } catch {
-        return NextResponse.json({ error: 'invalid_json' }, { status: 400 });
-    }
-    const batch = parseReminderBatch(body);
-    if (typeof batch === 'string') return NextResponse.json({ error: batch }, { status: 400 });
+  if (!remindersEnabled()) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const limited = limit(req);
+  if (limited) return limited;
+  const batch = parseReminderBatch(await req.json().catch(() => null));
+  if (typeof batch === "string") return NextResponse.json({ error: batch }, { status: 400 });
 
-    const pool = getDbPool();
-    const client = await pool.connect();
-    try {
-        const sub = await client.query(`SELECT 1 FROM push_subscriptions WHERE endpoint = $1 AND auth = $2`, [
-            batch.endpoint,
-            batch.auth,
-        ]);
-        if (sub.rowCount === 0) return NextResponse.json({ error: 'unknown_subscription' }, { status: 404 });
-
-        await client.query('BEGIN');
-        await client.query(`DELETE FROM push_reminders WHERE endpoint = $1`, [batch.endpoint]);
-        if (batch.reminders.length) {
-            const values: unknown[] = [batch.endpoint];
-            const rows = batch.reminders.map((r, i) => {
-                values.push(r.sendAt.toISOString(), r.payload);
-                return `($1, $${i * 2 + 2}, $${i * 2 + 3})`;
-            });
-            await client.query(`INSERT INTO push_reminders (endpoint, send_at, payload) VALUES ${rows.join(', ')}`, values);
-        }
-        await client.query('COMMIT');
-        return NextResponse.json({ success: true, stored: batch.reminders.length });
-    } catch (error) {
-        await client.query('ROLLBACK').catch(() => {});
-        console.error('Reminders store error:', error);
-        return NextResponse.json({ error: 'Database error' }, { status: 500 });
-    } finally {
-        client.release();
+  let client;
+  try {
+    client = await getDbPool().connect();
+    await client.query("BEGIN");
+    // `auth` is known only to that browser, so nobody else can replace its reminders.
+    const device = await client.query(
+      `INSERT INTO reminder_devices (endpoint, p256dh, auth) VALUES ($1, $2, $3)
+       ON CONFLICT (endpoint) DO UPDATE SET updated_at = now()
+         WHERE reminder_devices.auth = EXCLUDED.auth AND reminder_devices.p256dh = EXCLUDED.p256dh
+       RETURNING 1`,
+      [batch.endpoint, batch.p256dh, batch.auth],
+    );
+    if (device.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return NextResponse.json({ error: "wrong_keys" }, { status: 403 });
     }
+    await client.query(`DELETE FROM push_reminders WHERE endpoint = $1`, [batch.endpoint]);
+    if (batch.reminders.length) {
+      await client.query(
+        `INSERT INTO push_reminders (endpoint, send_at, payload)
+         SELECT $1, * FROM unnest($2::timestamptz[], $3::text[])`,
+        [batch.endpoint, batch.reminders.map((r) => r.sendAt.toISOString()), batch.reminders.map((r) => r.payload)],
+      );
+    }
+    await client.query("COMMIT");
+    return NextResponse.json({ success: true, stored: batch.reminders.length });
+  } catch (error) {
+    await client?.query("ROLLBACK").catch(() => {});
+    console.error("[reminders] store failed:", (error as { code?: string }).code ?? (error as Error).name);
+    return NextResponse.json({ error: "Database error" }, { status: 500 });
+  } finally {
+    client?.release();
+  }
 }
 
 export async function DELETE(req: NextRequest) {
-    let body: { endpoint?: unknown; auth?: unknown };
-    try {
-        body = await req.json();
-    } catch {
-        return NextResponse.json({ error: 'invalid_json' }, { status: 400 });
-    }
-    if (typeof body.endpoint !== 'string' || typeof body.auth !== 'string') {
-        return NextResponse.json({ error: 'invalid_body' }, { status: 400 });
-    }
-    try {
-        await getDbPool().query(
-            `DELETE FROM push_reminders r USING push_subscriptions s
-             WHERE r.endpoint = s.endpoint AND s.endpoint = $1 AND s.auth = $2`,
-            [body.endpoint, body.auth],
-        );
-        return NextResponse.json({ success: true });
-    } catch (error) {
-        console.error('Reminders delete error:', error);
-        return NextResponse.json({ error: 'Database error' }, { status: 500 });
-    }
+  if (!remindersEnabled()) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const limited = limit(req);
+  if (limited) return limited;
+  const body = (await req.json().catch(() => null)) as { endpoint?: unknown; auth?: unknown } | null;
+  if (!isPushEndpoint(body?.endpoint) || typeof body?.auth !== "string") {
+    return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+  }
+  try {
+    await getDbPool().query(`DELETE FROM reminder_devices WHERE endpoint = $1 AND auth = $2`, [body.endpoint, body.auth]);
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("[reminders] remove failed:", (error as { code?: string }).code ?? (error as Error).name);
+    return NextResponse.json({ error: "Database error" }, { status: 500 });
+  }
 }

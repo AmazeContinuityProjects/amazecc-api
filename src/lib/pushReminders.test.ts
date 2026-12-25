@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_REMINDERS, parseReminderBatch, reminderPushBody } from './pushReminders';
+import { isPushEndpoint, MAX_REMINDERS, parseReminderBatch, reminderPushBody } from './pushReminders';
 
 const NOW = Date.parse('2026-11-24T04:00:00Z');
-const ok = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', auth: 'k3y' };
+const ok = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', p256dh: 'BPub', auth: 'k3y' };
 
 describe('parseReminderBatch', () => {
     it('keeps upcoming reminders and skips past or far-future ones', () => {
@@ -34,5 +34,32 @@ describe('parseReminderBatch', () => {
 
     it('wraps the ciphertext without adding anything readable', () => {
         expect(JSON.parse(reminderPushBody('QUJD'))).toEqual({ type: 'amazecc-enc', c: 'QUJD' });
+    });
+});
+
+describe('isPushEndpoint', () => {
+    it('accepts the browsers\' push services', () => {
+        for (const url of [
+            'https://fcm.googleapis.com/fcm/send/abc',
+            'https://updates.push.services.mozilla.com/wpush/v2/abc',
+            'https://web.push.apple.com/abc',
+            'https://wns2-pn1p.notify.windows.com/w/?token=abc',
+        ])
+            expect(isPushEndpoint(url), url).toBe(true);
+    });
+
+    it('refuses any other address', () => {
+        for (const url of [
+            'http://fcm.googleapis.com/x',
+            'https://127.0.0.1/x',
+            'https://fcm.googleapis.com.evil.example/x',
+            'https://evilpush.apple.com.example/x',
+            'https://notpush.apple.com/x',
+            'https://fcm.googleapis.com:8443/x',
+            'https://a@fcm.googleapis.com/x',
+            'nope',
+            null,
+        ])
+            expect(isPushEndpoint(url), String(url)).toBe(false);
     });
 });
