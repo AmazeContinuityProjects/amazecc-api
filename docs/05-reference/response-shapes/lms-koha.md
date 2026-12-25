@@ -65,4 +65,4 @@ Body `{card, password, q, idx?, offset?, count?}`. `idx` is `kw`, `ti`, `au`, `s
 
 **Envelope:** success-wrapped · 200 / 400 / 401 / 429 / 502 · reference: [koha/patron](../../03-api-reference/lms-koha/koha-patron.md)
 
-Body `{card, password}`: `{ success: true, info: {name, cardnumber}, pages }`. `pages` has `summary`, `charges`, `checkouts` and `history`, each `{ title, tables: {caption, headers[], rows: string[][]}[], alerts[] }`.
+Body `{card, password}`: `{ success: true, info: {name, cardnumber}, loans, pages }`. `loans` is the books out now, soonest due first: `{ title, author, due ("YYYY-MM-DD" or ""), dueText }`. `pages` has `summary`, `charges`, `checkouts` and `history`, each `{ title, tables: {caption, headers[], rows: string[][]}[], alerts[] }`.

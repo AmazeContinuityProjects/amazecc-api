@@ -5,7 +5,7 @@
  */
 import { randomBytes, scrypt } from "node:crypto";
 import { XMLParser } from "fast-xml-parser";
-import { collapse, loadHtml, select, selectFirst, selectText, type Container } from "./html/parsec";
+import { attr, collapse, loadHtml, select, selectFirst, selectText, type Container } from "./html/parsec";
 import { vitFetch } from "./vitFetch";
 
 const ORIGIN = "https://webopaccc.vit.ac.in";
@@ -151,6 +151,56 @@ export function parsePage(root: Container): KohaPage {
   };
 }
 
+export interface KohaLoan {
+  title: string;
+  author: string;
+  /** "2027-01-05", or "" when the page's date could not be read. */
+  due: string;
+  /** The date as the library shows it. */
+  dueText: string;
+}
+
+/** "2027-01-05 23:59", "05/01/2027" and "05.01.2027" all give "2027-01-05". VIT writes the day first. */
+export function readDate(value: string): string {
+  const iso = value.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return iso[0];
+  const m = value.match(/(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/);
+  if (!m) return "";
+  const [day, month] = Number(m[2]) > 12 ? [m[2], m[1]] : [m[1], m[2]];
+  if (Number(month) > 12 || Number(day) > 31) return "";
+  return `${m[3]}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+}
+
+/** The books the student has now. Overdue ones are listed twice on the page, so repeats are dropped. */
+export function parseLoans(root: Container): KohaLoan[] {
+  const loans = new Map<string, KohaLoan>();
+  for (const table of select(root, "table")) {
+    const headers = select(table, "thead th").map((th) => collapse(th).toLowerCase());
+    const dueAt = headers.findIndex((h) => /^(due|date due|due date)\b/.test(h));
+    if (dueAt < 0) continue;
+    const titleAt = headers.indexOf("title");
+    const authorAt = headers.indexOf("author");
+    for (const tr of select(table, "tbody tr")) {
+      const cells = select(tr, "td");
+      const dueCell = selectFirst(tr, "td.date_due") ?? cells[dueAt];
+      const titleCell = selectFirst(tr, "td.title") ?? cells[titleAt];
+      if (!dueCell || !titleCell) continue;
+      const title = collapse(selectFirst(titleCell, "a") ?? titleCell);
+      const dueText = collapse(dueCell).replace(/^(date )?due:?\s*/i, "");
+      if (!title || !dueText) continue;
+      const hidden = attr(dueCell, "data-order") ?? attr(selectFirst(dueCell, "[title]"), "title") ?? "";
+      const link = attr(selectFirst(titleCell, "a"), "href")?.match(/biblionumber=(\d+)/)?.[1] ?? title;
+      loans.set(`${link} ${dueText}`, {
+        title,
+        author: collapse(selectFirst(tr, "td.author") ?? cells[authorAt]),
+        due: readDate(hidden) || readDate(dueText),
+        dueText,
+      });
+    }
+  }
+  return [...loans.values()].sort((a, b) => (a.due || "9").localeCompare(b.due || "9"));
+}
+
 const ACCOUNT_PAGES = {
   summary: "opac-user.pl",
   charges: "opac-account.pl",
@@ -169,7 +219,7 @@ export async function libraryAccount(login: KohaLogin) {
   const name = collapse(selectFirst(summary, ".userlabel") ?? selectFirst(summary, ".loggedinusername"))
     .replace(/^Welcome,?\s*/i, "")
     .trim();
-  return { info: { name, cardnumber: login.card }, pages };
+  return { info: { name, cardnumber: login.card }, loans: parseLoans(summary), pages };
 }
 
 // ── catalogue ────────────────────────────────────────────────────────

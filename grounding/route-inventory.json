@@ -651,7 +651,7 @@
       "card",
       "password"
     ],
-    "returns": "{success,info,pages}",
+    "returns": "{success,info,loans,pages}",
     "rl": "60/min/IP",
     "notes": "Library account: summary, charges, checkout history and search history. The password is used for this request and never stored. 401 on a wrong login; 20 wrong logins in 10 minutes block the address for a while.",
     "cat": "lms"

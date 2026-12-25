@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const vitFetch = vi.hoisted(() => vi.fn());
 vi.mock("./vitFetch", () => ({ vitFetch }));
 
-import { bookDetail, libraryAccount, parseSearch, readLogin, searchBooks } from "./koha";
+import { bookDetail, libraryAccount, parseLoans, parseSearch, readDate, readLogin, searchBooks } from "./koha";
+import { loadHtml } from "./html/parsec";
 import { kohaRoute } from "./kohaRoute";
 
 const LOGIN_PAGE = '<html><form action="/cgi-bin/koha/opac-user.pl" name="auth" id="auth" method="post"></form></html>';
@@ -54,6 +55,36 @@ describe("library login", () => {
   it("asks for both fields", () => {
     expect(() => readLogin(null)).toThrow(/Enter your library/);
     expect(() => readLogin({ card: "x" })).toThrow(/Enter your library/);
+  });
+});
+
+describe("books the student has", () => {
+  // Shaped like Koha's own page: the checked out table, then the overdue ones again.
+  const row = (id: number, title: string, order: string, shown: string) =>
+    `<tr><td class="jacketcell"></td><td class="title"><a class="title" href="/cgi-bin/koha/opac-detail.pl?biblionumber=${id}">${title}</a> <span>/ x</span></td>
+     <td class="author">Cormen, T</td><td class="date_due"${order}><span class="tdlabel">Due:</span> ${shown}</td></tr>`;
+  const table = (rows: string) =>
+    `<table><thead><tr><th>&nbsp;</th><th>Title</th><th>Author</th><th>Due</th></tr></thead><tbody>${rows}</tbody></table>`;
+
+  it("reads title, author and due date once per book, soonest first", () => {
+    const late = row(1, "Late book", "", "05/01/2027");
+    const page = `<html>${table(row(2, "Later", ' data-order="2027-02-01T23:59:00"', "01/02/2027") + late)}${table(late)}
+      <table><thead><tr><th>Title</th><th>Date</th></tr></thead><tbody><tr><td>x</td><td>y</td></tr></tbody></table></html>`;
+    expect(parseLoans(loadHtml(page))).toEqual([
+      { title: "Late book", author: "Cormen, T", due: "2027-01-05", dueText: "05/01/2027" },
+      { title: "Later", author: "Cormen, T", due: "2027-02-01", dueText: "01/02/2027" },
+    ]);
+    expect(parseLoans(loadHtml(ACCOUNT)).map((l) => l.title)).toEqual(["A book"]);
+    expect(parseLoans(loadHtml("<html><table><tr><td>No books</td></tr></table></html>"))).toEqual([]);
+  });
+
+  it("reads the date styles a library may use", () => {
+    expect(["2027-01-05 23:59", "5.1.2027", "01/25/2027", "soon"].map(readDate)).toEqual([
+      "2027-01-05",
+      "2027-01-05",
+      "2027-01-25",
+      "",
+    ]);
   });
 });
 

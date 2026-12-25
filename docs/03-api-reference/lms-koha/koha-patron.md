@@ -33,11 +33,12 @@ import { EndpointTry } from "/snippets/endpoint-try.jsx";
 {
   "success": true,
   "info": "...",
+  "loans": "...",
   "pages": "..."
 }
 ```
 
-> Full shape: `{success,info,pages}`
+> Full shape: `{success,info,loans,pages}`
 
 Field-by-field breakdown with types: [Response shapes ->](../../05-reference/response-shapes/lms-koha.md)
 

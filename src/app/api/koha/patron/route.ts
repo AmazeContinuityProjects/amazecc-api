@@ -12,7 +12,7 @@ import { kohaRoute } from "@/lib/kohaRoute";
  *     description: "Body {card, password}. The password is not stored."
  *     responses:
  *       200:
- *         description: "{success, info, pages}"
+ *         description: "{success, info, loans, pages}"
  *       400:
  *         description: Bad Request
  *       401:
