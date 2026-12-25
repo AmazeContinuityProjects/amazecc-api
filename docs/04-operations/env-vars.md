@@ -49,6 +49,7 @@ routes silently or loudly if missing — there is no validation-on-boot enforced
 | Var | Needed | What it does |
 |---|---|---|
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | push only | web-push VAPID credentials |
+| `REMINDERS` | no | `1` sends encrypted class and exam reminders every minute (needs the VAPID pair and the reminder tables) |
 | `TRUSTED_IP_HEADER` | infra | Which header to read for client IP (e.g. `cf-connecting-ip`) |
 | `VERCEL` | platform | Present on Vercel; changes IP + timeout defaults |
 | `NODE_ENV` | standard | `development` vs `production` |

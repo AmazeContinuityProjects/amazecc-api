@@ -1140,6 +1140,25 @@
     "cat": "system"
   },
   {
+    "path": "/api/notifications/reminders",
+    "methods": [
+      "GET",
+      "POST",
+      "DELETE"
+    ],
+    "auth": "none",
+    "body": [
+      "endpoint",
+      "p256dh",
+      "auth",
+      "reminders"
+    ],
+    "returns": "{publicKey} / {success,stored} / {error}",
+    "rl": "300/min per IP",
+    "notes": "Encrypted reminders for one browser. The push auth secret must match the stored one. No student ID.",
+    "cat": "system"
+  },
+  {
     "path": "/api/cron/reminders",
     "methods": [
       "GET",

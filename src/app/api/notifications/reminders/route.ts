@@ -13,6 +13,15 @@ const limit = (req: NextRequest) => {
 /**
  * @openapi
  * /api/notifications/reminders:
+ *   get:
+ *     tags:
+ *       - Notifications
+ *     summary: The public key browsers must subscribe with
+ *     responses:
+ *       200:
+ *         description: "`{ publicKey }`"
+ *       404:
+ *         description: Reminders are switched off on this server
  *   post:
  *     tags:
  *       - Notifications
@@ -39,6 +48,12 @@ const limit = (req: NextRequest) => {
  *       200:
  *         description: Removed
  */
+/** The app asks for the key, so the website and this server can never use different ones. */
+export async function GET() {
+  if (!remindersEnabled()) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  return NextResponse.json({ publicKey: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY });
+}
+
 export async function POST(req: NextRequest) {
   if (!remindersEnabled()) return NextResponse.json({ error: "not_found" }, { status: 404 });
   const limited = limit(req);
