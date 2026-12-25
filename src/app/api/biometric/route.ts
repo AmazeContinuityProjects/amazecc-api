@@ -41,6 +41,7 @@
  *         description: Internal Server Error
  */
 
+import { publicErrorMessage } from "@/lib/publicError";
 import { NextResponse } from "@/hono/next-compat";
 import VTOPClient, { getVtopReferer } from "@/lib/clients/VTOPClient";
 import { URLSearchParams } from "url";
@@ -108,7 +109,7 @@ export async function POST(req: Request) {
   } catch (err: unknown) {
     console.error("biometric error:", err instanceof Error ? err.message : String(err));
     return NextResponse.json(
-      { success: false, error: err instanceof Error ? err.message : String(err) },
+      { success: false, error: publicErrorMessage(err) },
       { status: 500 }
     );
   }

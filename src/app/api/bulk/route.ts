@@ -46,6 +46,7 @@
  *         description: Internal Server Error
  */
 
+import { publicErrorMessage } from "@/lib/publicError";
 import { NextResponse } from "@/hono/next-compat";
 import { runVtopProxy, VTOP_PROXY_NAMES } from "@/lib/vtop-proxy";
 
@@ -74,7 +75,7 @@ export async function POST(req: Request) {
   } catch (error: unknown) {
     console.error("bulk error:", error);
     return NextResponse.json(
-      { success: false, error: error instanceof Error ? error.message : "Failed to run bulk request" },
+      { success: false, error: publicErrorMessage(error, "Failed to run bulk request") },
       { status: 500 }
     );
   }

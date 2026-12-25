@@ -1,13 +1,13 @@
 import { NextResponse, after } from "@/hono/next-compat";
-import type { HttpResponse } from "@/lib/clients/httpClient";
 import { analyticsId } from "@/lib/analyticsId";
 import { syncClubsBackground } from "@/lib/syncClubs";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { checkRateLimit, rateLimitResponse, getClientIp } from "@/lib/rateLimit";
 
-import { getCaptcha } from "../login/captcha";
+import { getCaptcha, nextCaptcha } from "../login/captcha";
 import { solveCaptcha } from "../login/solveCaptcha";
-import { attr, loadHtml, selectFirst } from "@/lib/html/parsec";
+import { attr, loadHtml, selectFirst, text } from "@/lib/html/parsec";
+import { publicErrorMessage } from "@/lib/publicError";
 
 
 
@@ -49,11 +49,29 @@ import { attr, loadHtml, selectFirst } from "@/lib/html/parsec";
 const VTOP_PHASE_BUDGET_MS = 50_000;
 const VTOP_REQUEST_TIMEOUT_MS = 15_000;
 
+const CAPTCHA_TRIES = 2;
+const AUTHORIZED = /authorizedidx/i;
+const WRONG_CAPTCHA = /invalid\s*captcha/i;
+
 class DeadlineError extends Error {}
 
 /** One line per login, so captcha misreads can be told from wrong passwords. Never log who it was. */
-function logOutcome(outcome: "ok" | "captcha" | "password" | "password expired" | "unknown" | "timeout" | "error"): void {
+function logOutcome(outcome: "ok" | "captcha" | "password" | "password expired" | "locked" | "unknown" | "timeout" | "error"): void {
     console.log(`[login] ${outcome === "ok" ? "ok" : `failed: ${outcome}`}`);
+}
+
+/** What VTOP's login page says went wrong, as plain text. */
+function vtopLoginError(html: string): string {
+    return text(selectFirst(loadHtml(html), "span.text-danger[role=alert]")).replace(/\s+/g, " ").trim().slice(0, 200);
+}
+
+/** Safe to log: drops the username and anything with a digit or an @ in it. */
+function withoutIdentity(message: string, student: string): string {
+    return message
+        .split(" ")
+        .map((word) => (/[\d@]/.test(word) || (student && word.toUpperCase().includes(student)) ? "#" : word))
+        .join(" ")
+        .slice(0, 120);
 }
 
 function withDeadline<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
@@ -89,50 +107,48 @@ export async function POST(req: Request) {
 
         const { allCookies, dashboardHtml } = await withDeadline(
             (async () => {
-                const captchaRes = await getCaptcha();
-                if("error" in captchaRes){
-                    throw new Error(captchaRes.error);
-                }
+                let captchaRes = await getCaptcha();
 
-                const { captchaBase64, cookies, csrf } = captchaRes;
-                const captcha = await solveCaptcha(captchaBase64);
+                for (let attempt = 1; ; attempt++) {
+                    if ("error" in captchaRes) throw new Error(captchaRes.error);
+                    const { captchaBase64, cookies, csrf } = captchaRes;
 
-                const loginRes = await client.post(
-                    "/vtop/login",
-                    new URLSearchParams({
-                        _csrf: csrf,
-                        username,
-                        password,
-                        captchaStr: captcha,
-                    }).toString(),
-                    {
-                        headers: {
-                            Cookie: cookies.join("; "),
-                            "Content-Type": "application/x-www-form-urlencoded",
-                        },
-                        maxRedirects: 0,
-                        validateStatus: (s) => s < 400 || s === 302,
+                    const loginRes = await client.post(
+                        "/vtop/login",
+                        new URLSearchParams({
+                            _csrf: csrf,
+                            username,
+                            password,
+                            captchaStr: await solveCaptcha(captchaBase64),
+                        }).toString(),
+                        {
+                            headers: {
+                                Cookie: cookies.join("; "),
+                                "Content-Type": "application/x-www-form-urlencoded",
+                            },
+                            maxRedirects: 0,
+                            validateStatus: (s) => s < 400 || s === 302,
+                            timeout: VTOP_REQUEST_TIMEOUT_MS,
+                        }
+                    );
+
+                    const allCookies = [...cookies, ...(loginRes.headers["set-cookie"] || [])].join("; ");
+                    const next = (loginRes.status === 302 && loginRes.headers.location) || "/vtop/open/page";
+                    const dashboardRes = await client.get(next, {
+                        headers: { Cookie: allCookies },
                         timeout: VTOP_REQUEST_TIMEOUT_MS,
+                    });
+                    const dashboardHtml = String(dashboardRes.data);
+
+                    // A misread captcha is our mistake, so try once more before
+                    // telling the student. VTOP has not looked at the password yet.
+                    if (attempt < CAPTCHA_TRIES && !AUTHORIZED.test(dashboardHtml) && WRONG_CAPTCHA.test(dashboardHtml)) {
+                        console.log("[login-retry] captcha misread, trying another");
+                        captchaRes = await nextCaptcha({ cookies, csrf }, dashboardHtml);
+                        continue;
                     }
-                );
-
-                const loginCookies = loginRes.headers["set-cookie"];
-                const allCookies = [...(cookies || []), ...(loginCookies || [])].join("; ");
-
-                let dashboardRes: HttpResponse;
-                if (loginRes.status === 302 && loginRes.headers.location) {
-                    dashboardRes = await client.get(loginRes.headers.location, {
-                        headers: { Cookie: allCookies },
-                        timeout: VTOP_REQUEST_TIMEOUT_MS,
-                    });
-                } else {
-                    dashboardRes = await client.get("/vtop/open/page", {
-                        headers: { Cookie: allCookies },
-                        timeout: VTOP_REQUEST_TIMEOUT_MS,
-                    });
+                    return { allCookies, dashboardHtml };
                 }
-
-                return { allCookies, dashboardHtml: dashboardRes.data as string };
             })(),
             VTOP_PHASE_BUDGET_MS,
             `VTOP login did not complete within ${VTOP_PHASE_BUDGET_MS}ms`
@@ -140,9 +156,9 @@ export async function POST(req: Request) {
 
         let isAuthorized = false;
 
-        if (/authorizedidx/i.test(dashboardHtml)) {
+        if (AUTHORIZED.test(dashboardHtml)) {
             isAuthorized = true;
-        } else if (/invalid\s*captcha/i.test(dashboardHtml)) {
+        } else if (WRONG_CAPTCHA.test(dashboardHtml)) {
             logOutcome("captcha");
             return NextResponse.json({ success: false, message: "Invalid Captcha" }, { status: 401 });
         } else if (/invalid\s*(user\s*name|login\s*id|user\s*id)\s*\/\s*password/i.test(dashboardHtml)) {
@@ -154,10 +170,13 @@ export async function POST(req: Request) {
         }
 
         if (!isAuthorized) {
-            logOutcome("unknown");
+            const reason = vtopLoginError(dashboardHtml);
+            const locked = /\b(locked|blocked|fail(ed)?\s+attempts?|maximum\s+attempts?)\b/i.test(reason);
+            logOutcome(locked ? "locked" : "unknown");
+            if (!locked) console.log(`[login-message] ${withoutIdentity(reason, student) || "none shown"}`);
             return NextResponse.json({
                 success: false,
-                message: "Login failed for an unknown reason.",
+                message: reason ? `Login failed. VTOP says: ${reason}` : "Login failed for an unknown reason.",
             }, { status: 401 });
         }
 
@@ -195,7 +214,7 @@ export async function POST(req: Request) {
             );
         }
         return NextResponse.json(
-            { success: false, error: err instanceof Error ? err.message : "Internal server error" },
+            { success: false, error: publicErrorMessage(err, "Could not sign in to VTOP. Please try again.") },
             { status: 502 }
         );
     }
