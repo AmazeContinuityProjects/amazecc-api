@@ -1158,6 +1158,35 @@
     "cat": "system"
   },
   {
+    "path": "/api/notifications/reminders/test",
+    "methods": [
+      "POST"
+    ],
+    "auth": "none",
+    "body": [
+      "endpoint",
+      "p256dh",
+      "auth",
+      "c"
+    ],
+    "returns": "{success} / {error}",
+    "rl": "5/min per browser, 60/min per IP",
+    "notes": "Pushes one encrypted message to this browser now. Nothing is stored.",
+    "cat": "system"
+  },
+  {
+    "path": "/api/notifications/reminders/status",
+    "methods": [
+      "GET"
+    ],
+    "auth": "none",
+    "body": [],
+    "returns": "{ok,waiting,sent,failed,late}",
+    "rl": "-",
+    "notes": "Whether reminders leave on time, with today's totals. 503 when stuck. For an uptime check.",
+    "cat": "system"
+  },
+  {
     "path": "/api/cron/reminders",
     "methods": [
       "GET",

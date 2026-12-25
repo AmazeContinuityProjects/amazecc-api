@@ -4,7 +4,7 @@ const { query, sendNotification } = vi.hoisted(() => ({ query: vi.fn(), sendNoti
 vi.mock("./db", () => ({ getDbPool: () => ({ query }) }));
 vi.mock("web-push", () => ({ default: { sendNotification, setVapidDetails: vi.fn() } }));
 
-import { remindersEnabled, sendDueReminders } from "./reminderSender";
+import { reminderHealth, remindersEnabled, sendDueReminders } from "./reminderSender";
 
 const NOW = Date.parse("2026-12-25T04:00:00Z");
 const row = (minutesLate: number, endpoint = "https://fcm.googleapis.com/fcm/send/a") => ({
@@ -37,10 +37,27 @@ describe("sendDueReminders", () => {
     sendNotification.mockRejectedValueOnce({ statusCode: 410 });
     query.mockResolvedValueOnce({ rows: [row(0, "https://fcm.googleapis.com/gone"), row(0)] });
     expect(await sendDueReminders(NOW)).toBe(1);
-    expect(query).toHaveBeenLastCalledWith(expect.stringContaining("DELETE FROM reminder_devices"), [
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("DELETE FROM reminder_devices"), [
       "https://fcm.googleapis.com/gone",
     ]);
+    expect(query).toHaveBeenLastCalledWith(expect.stringContaining("reminder_totals"), [1, 1, 0]);
   });
+
+  it("puts a reminder back when the push service has a problem, but not when it refuses", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    sendNotification.mockRejectedValueOnce({ statusCode: 503 }).mockRejectedValueOnce({ statusCode: 400 });
+    query.mockResolvedValueOnce({ rows: [row(2, "https://fcm.googleapis.com/busy"), row(0)] });
+    expect(await sendDueReminders(NOW)).toBe(0);
+    const back = query.mock.calls.filter(([sql]) => String(sql).includes("INSERT INTO push_reminders"));
+    expect(back).toHaveLength(1);
+    // The first due time is kept, so it still ends after ten minutes.
+    expect(back[0][1]).toEqual([["https://fcm.googleapis.com/busy"], ["2026-12-25T03:58:00.000Z"], ["QUJD"]]);
+  });
+});
+
+it("says when reminders are stuck", async () => {
+  query.mockResolvedValueOnce({ rows: [{ waiting: 3, sent: 5, failed: 0, late: 0 }] });
+  expect(await reminderHealth()).toMatchObject({ ok: false, waiting: 3 });
 });
 
 it("stays off unless it is switched on and has its keys", () => {

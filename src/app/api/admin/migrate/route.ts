@@ -107,6 +107,13 @@ export async function POST(req: Request) {
         payload TEXT NOT NULL,
         created_at TIMESTAMPTZ DEFAULT now()
       );
+      -- Totals per day only, never per student or browser.
+      CREATE TABLE IF NOT EXISTS reminder_totals (
+        day DATE PRIMARY KEY,
+        sent INT NOT NULL DEFAULT 0,
+        failed INT NOT NULL DEFAULT 0,
+        late INT NOT NULL DEFAULT 0
+      );
       CREATE INDEX IF NOT EXISTS idx_push_reminders_send_at ON push_reminders (send_at);
       CREATE INDEX IF NOT EXISTS idx_push_reminders_endpoint ON push_reminders (endpoint);
 
