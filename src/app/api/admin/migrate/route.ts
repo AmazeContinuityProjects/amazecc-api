@@ -92,6 +92,31 @@ export async function POST(req: Request) {
         created_at TIMESTAMPTZ DEFAULT now()
       );
 
+      -- Encrypted reminders (lib/pushReminders.ts): the browser's push address,
+      -- the send time and ciphertext. Never a student ID.
+      CREATE TABLE IF NOT EXISTS reminder_devices (
+        endpoint TEXT PRIMARY KEY,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE IF NOT EXISTS push_reminders (
+        id BIGSERIAL PRIMARY KEY,
+        endpoint TEXT NOT NULL REFERENCES reminder_devices(endpoint) ON DELETE CASCADE,
+        send_at TIMESTAMPTZ NOT NULL,
+        payload TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT now()
+      );
+      -- Totals per day only, never per student or browser.
+      CREATE TABLE IF NOT EXISTS reminder_totals (
+        day DATE PRIMARY KEY,
+        sent INT NOT NULL DEFAULT 0,
+        failed INT NOT NULL DEFAULT 0,
+        late INT NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS idx_push_reminders_send_at ON push_reminders (send_at);
+      CREATE INDEX IF NOT EXISTS idx_push_reminders_endpoint ON push_reminders (endpoint);
+
       -- Files table
       CREATE TABLE IF NOT EXISTS class_data (
         class_id TEXT PRIMARY KEY,

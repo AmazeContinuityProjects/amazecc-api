@@ -13,6 +13,7 @@ import { mountRoutes } from "./hono/routes.generated";
 import { attachVitRelay, relayEnabled } from "./hono/vitRelay";
 import { runStartupChecks } from "./hono/startup";
 import { warmDbPool } from "./lib/db";
+import { startReminderTimer } from "./lib/reminderSender";
 
 const app = new Hono();
 
@@ -41,3 +42,4 @@ const server = serve({ fetch: app.fetch, port, hostname: "0.0.0.0" }, (info) => 
 attachVitRelay(server as Server);
 void runStartupChecks();
 void warmDbPool();
+startReminderTimer();
