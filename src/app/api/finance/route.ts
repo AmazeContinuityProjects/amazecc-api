@@ -4,6 +4,7 @@ import { URLSearchParams } from "url";
 import { attr, closest, collapse, loadHtml, nextElement, select, selectFirst, selectValue, text } from "@/lib/html/parsec";
 import VTOPClient from "@/lib/clients/VTOPClient";
 import { parseVtopHtml } from "@/lib/parsers/auto-parse";
+import { describeVtopFailure, requireVtopPage, VtopPageError } from "@/lib/vtopFailure";
 
 const REFERER = "https://vtopcc.vit.ac.in/vtop/open/page";
 
@@ -45,7 +46,7 @@ async function postPage(
       },
     }
   );
-  return String(resp.data ?? "");
+  return requireVtopPage(resp.data);
 }
 
 function parseDues(html: string) {
@@ -101,6 +102,9 @@ function parseDues(html: string) {
     const headerText = (selectFirst(t, "tr")?.textContent ?? "").toLowerCase();
     return /invoice|amount|due|fee|balance/.test(headerText) && select(t, "tr").length > 1;
   });
+  // Neither the student, a message nor a table: this is not the dues page, and
+  // "no dues" would be a guess.
+  if (!studentInfo && !message && !hasDuesTable) throw new VtopPageError("unreadable");
   const hasDues = message ? false : hasDuesTable;
 
   return {
@@ -407,22 +411,30 @@ export async function POST(req: Request) {
       } else {
         attempts.push({});
       }
-      let best: { tables: unknown[] } = { tables: [] };
+      let best: { tables: unknown[] } | undefined;
+      let lastError: unknown;
       for (const extra of attempts) {
         try {
           const html = await postPage(client, base, creds, extra);
           const parsed = parseReceiptDetail(html) as { tables: unknown[] };
           if (Array.isArray(parsed.tables) && parsed.tables.length > 0) return parsed;
-          if (!best.tables.length) best = parsed;
-        } catch {
-          // try next variant
+          best ??= parsed;
+        } catch (err) {
+          lastError = err; // try next variant
         }
       }
+      if (!best) throw lastError;
       return best;
     }
 
     if (section === "receipt") {
-      return NextResponse.json({ success: true, ...(await fetchReceiptDetail(applNo)) });
+      try {
+        return NextResponse.json({ success: true, ...(await fetchReceiptDetail(applNo)) });
+      } catch (err) {
+        console.error("finance receipt error:", err);
+        const { error, code } = describeVtopFailure(err);
+        return NextResponse.json({ success: false, error, code, tables: [] });
+      }
     }
 
     const want = (s: Section) => section === "all" || section === s;
@@ -440,16 +452,25 @@ export async function POST(req: Request) {
     const settled = await Promise.allSettled(tasks.map(([, p]) => p));
     const data: Record<string, unknown> = {};
     const errors: Record<string, string> = {};
+    let failure: { error: string; code: string } | undefined;
+    const sessionWorks = settled.some((res) => res.status === "fulfilled");
     settled.forEach((res, i) => {
       const key = tasks[i][0];
-      if (res.status === "fulfilled") data[key] = res.value;
-      else errors[key] = res.reason instanceof Error ? res.reason.message : String(res.reason);
+      if (res.status === "fulfilled") {
+        data[key] = res.value;
+        return;
+      }
+      console.error(`finance ${key} error:`, res.reason);
+      const { error, code } = describeVtopFailure(res.reason, { sessionWorks });
+      errors[key] = error;
+      failure ??= { error, code };
     });
 
+    // Still a 200: the sections that worked are worth showing.
     return NextResponse.json({
-      success: Object.keys(errors).length === 0,
+      success: !failure,
       ...data,
-      ...(Object.keys(errors).length ? { errors } : {}),
+      ...(failure ? { ...failure, errors } : {}),
     });
   } catch (err: unknown) {
     console.error("finance route error:", err);

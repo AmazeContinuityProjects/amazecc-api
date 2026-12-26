@@ -51,7 +51,7 @@ In-memory sliding-window limiters, per instance (not shared across replicas — 
 | `POST /api/social/identity/sync` | 20 / min / IP | Profile fan-out |
 | `POST /api/social/timetable` | 120 / min / IP | Busy-map reads |
 | `POST /api/faculty/scrape` | 10 / min / IP | Public scrape, contained |
-| `POST /api/club-admin/feed/promote` | 30 / min / IP | Public toggle, contained |
+| `POST /api/club-admin/feed/promote` | 30 / min / IP | Like spam |
 | `POST /api/gorobo/orders` | 5 / min / IP | Order spam |
 
 Every limit 429s with a `Retry-After` hint when knowable.
