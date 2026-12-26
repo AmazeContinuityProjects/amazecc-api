@@ -124,9 +124,9 @@ Errors: `401 Unauthorized Club Access` · `403 Unauthorized for this club` · `4
 
 ## POST /api/club-admin/feed/promote
 
-**Envelope:** success-wrapped · public · rate-limited (30/min/IP) · 200 / 400 / 429 / 500
+**Envelope:** success-wrapped · **signed-in student** · rate-limited (30/min/IP) · 200 / 400 / 401 / 429 / 500 / 502
 
-Success toggles - two literal shapes: `{ success: true, promoted: true }` (inserted) or `{ success: true, promoted: false }` (deleted). Body `{post_id, vtop_id}` both required; `vtop_id` must match `^[0-9A-Za-z]{6,15}$`; hashed with `promoteHash` = `HMAC-SHA256(ID_SALT, 'post-promotion:'+vtop_id)` hex[:16]. Any caller may toggle any post - no club check.
+Success toggles - two literal shapes: `{ success: true, promoted: true }` (inserted) or `{ success: true, promoted: false }` (deleted). Body `{post_id}` plus an Amaze ID header or a VTOP session (`cookies`, `csrf`, `authorizedID`). The register number comes from that sign-in; a `vtop_id` in the body is ignored. It is stored as `promoteHash` = `HMAC-SHA256(ID_SALT, 'post-promotion:'+regNo)` hex[:16]. Errors: `{ success: false, error, code }`.
 **Typed?** No.
 
 ## GET/POST /api/club-admin/landing-page

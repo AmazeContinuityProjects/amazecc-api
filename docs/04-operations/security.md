@@ -12,7 +12,6 @@ description: "Every public-write, TLS escape hatch and credential-carrying patte
 | Endpoint | Why it's open | Why that's arguably OK |
 |---|---|---|
 | `POST /api/qbank/upload` | Upload failures in Google-Forms were already public; the approval queue absorbs abuse | `PENDING` always — never served until admin approval |
-| `POST /api/club-admin/feed/promote` | Upvoting a club post shouldn't need an account | Logged, 30/min, no PII |
 | `POST /api/notifications/subscribe|unsubscribe` | Pre-registration for push — anonymous by definition freedom | No personal data beyond endpoint hash |
 | `GET /api/faculty/scrape` | Scraping the VIT faculty directory is public HTML | Cached rows in our DB, rate-limited |
 | `GET/POST /api/gorobo/items|orders|version` | The GoRobo shop is a public ordering service | `POST /api/gorobo/orders` 5/min |

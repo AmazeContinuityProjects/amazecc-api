@@ -21,6 +21,6 @@ description: "Every Clubs & Events endpoint: method, path, auth and rate limits.
 | get | `/api/clubs/details` | None | - |
 | get, post | `/api/club-admin/details` | Club bearer token | - |
 | get, post, delete | `/api/club-admin/feed` | Club bearer token | - |
-| post | `/api/club-admin/feed/promote` | None | 30/min/IP |
+| post | `/api/club-admin/feed/promote` | Amaze ID or VTOP | 30/min/IP |
 | get, post | `/api/club-admin/landing-page` | Club bearer token | - |
 | get, post, delete | `/api/club-admin/reps` | Club bearer token | - |

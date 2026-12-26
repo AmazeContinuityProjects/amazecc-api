@@ -16,6 +16,9 @@ description: "Every Auth & System endpoint: method, path, auth and rate limits."
 | post | `/api/notifications/subscribe` | None | - |
 | post | `/api/notifications/unsubscribe` | None | - |
 | get | `/api/notifications/status` | None | - |
+| get, post | `/api/notifications/reminders` | None | 300/min per IP |
+| post | `/api/notifications/reminders/test` | None | 5/min per browser, 60/min per IP |
+| get | `/api/notifications/reminders/status` | None | - |
 | get, post | `/api/cron/reminders` | CRON_SECRET bearer | - |
 | get | `/api/status` | None | - |
 | get | `/api/health` | None | - |

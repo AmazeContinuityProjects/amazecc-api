@@ -59,7 +59,7 @@ description: "Every one of the 127 routes: method, path, auth requirement and ra
 |---|---|---|---|
 | get, post | `/api/club-admin/details` | club bearer | — |
 | get, post, delete | `/api/club-admin/feed` | club bearer | — |
-| post | `/api/club-admin/feed/promote` | public | 30/min/IP |
+| post | `/api/club-admin/feed/promote` | Amaze ID or VTOP | 30/min/IP |
 | get, post | `/api/club-admin/landing-page` | club bearer | — |
 | get, post, delete | `/api/club-admin/reps` | club bearer | — |
 | get | `/api/clubs/details` | public | — |
