@@ -191,7 +191,6 @@
             "group": "LMS & Koha",
             "root": "03-api-reference/lms-koha/index",
             "pages": [
-              "03-api-reference/lms-koha/koha-availability",
               "03-api-reference/lms-koha/koha-detail",
               "03-api-reference/lms-koha/koha-patron",
               "03-api-reference/lms-koha/koha-search",

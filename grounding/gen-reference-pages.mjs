@@ -20,7 +20,7 @@ const CATS = {
   social: { dir: "social", title: "Social (FFCS Partners)", intro: "Timetable sharing and the friend finder. Identity is always verified against VTOP server-side (identifyCaller) - a reg number in a body is never trusted. Pairings are mutual, encrypted at rest and revocable." },
   qbank: { dir: "qbank", title: "QBank", intro: "Question banks and previous papers: public read, public pending-upload, admin-moderated approval pipeline (OCR -> questions -> publish). Files live on Backblaze B2." },
   gorobo: { dir: "gorobo", title: "GoRobo Shop", intro: "The internal GoRobo shop - catalog, ordering, stock and wallet settlement. Public catalog + orders, admin-gated management." },
-  lms: { dir: "lms-koha", title: "LMS & Koha", intro: "Moodle (LMS) and Vitol scrapes with your own Moodle credentials, and the Koha library OPAC proxied as JSON (public endpoints)." },
+  lms: { dir: "lms-koha", title: "LMS & Koha", intro: "Moodle (LMS) and Vitol scrapes with your own Moodle credentials, and VIT's Koha library: account, search and book details." },
   faculty: { dir: "faculty", title: "Faculty Directory", intro: "The faculty directory scrape: schools from our DB, page contents scraped on demand and cached." },
   cabshare: { dir: "cabshare", title: "CabShare", intro: "Hostel cab-share: trip planning, matching, blocking, ratings and waitlists. Not the friend finder - a separate, simpler board." },
   admin: { dir: "admin", title: "Admin", intro: "Everything behind the admin bearer: users, storage, Buses/transport, clubs, fresher resources, QBank moderation and the GoRobo back office. Read the Admin auth page before using any of these." },

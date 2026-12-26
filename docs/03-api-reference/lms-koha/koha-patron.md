@@ -1,6 +1,6 @@
 ---
 title: "Patron"
-description: "LMS & Koha - POST /api/koha/patron. Patron account scrape (opac-user.pl etc.) via CGI. Koha credentials in body — session never stored server-side."
+description: "LMS & Koha - POST /api/koha/patron. Library account: summary, charges, checkout history and search history. The password is used for this request and never stored. 401 on a wro"
 ---
 
 {/* generated: aapi2 */}
@@ -10,7 +10,7 @@ import { EndpointTry } from "/snippets/endpoint-try.jsx";
 
 # `POST /api/koha/patron`
 
-> **In one line:** Patron account scrape (opac-user.pl etc.) via CGI. Koha credentials in body — session never stored server-side.
+> **In one line:** Library account: summary, charges, checkout history and search history. The password is used for this request and never stored. 401 on a wrong login; 20 wrong logins in 10 minutes block the address for a while.
 
 ## Auth
 
@@ -26,21 +26,23 @@ import { EndpointTry } from "/snippets/endpoint-try.jsx";
 |---|---|---|
 | `card` | required | see code |
 | `password` | required | see code |
-| `page` | optional | see code |
 
 ## Response
 
 ```json
 {
   "success": true,
-  "data": "...",
-  "page": 1
+  "info": "...",
+  "loans": "...",
+  "pages": "..."
 }
 ```
 
-> Full shape: `{success,data,page} / {error}`
+> Full shape: `{success,info,loans,pages}`
 
 Field-by-field breakdown with types: [Response shapes ->](../../05-reference/response-shapes/lms-koha.md)
+
+**Rate limit:** 60/min/IP
 
 ## Try it live
 
@@ -53,7 +55,6 @@ curl -X POST "https://api.amazecc.com/api/koha/patron" \
   -H "Content-Type: application/json" \
   -d '{
            "card": "...",
-           "password": "<your password>",
-           "page": 10
+           "password": "<your password>"
          }'
 ```

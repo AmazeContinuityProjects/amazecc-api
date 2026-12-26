@@ -49,6 +49,12 @@ export function checkRateLimit(
   };
 }
 
+/** Whether a key is over its limit, without counting this call. For limits on failures only. */
+export function isOverLimit(key: string, maxRequests: number, windowMs: number): boolean {
+  const now = Date.now();
+  return (hits.get(key) ?? []).filter((t) => now - t < windowMs).length >= maxRequests;
+}
+
 export function rateLimitResponse(retryAfterMs: number): NextResponse {
   const retryAfterSec = Math.ceil(retryAfterMs / 1000);
   return NextResponse.json(
