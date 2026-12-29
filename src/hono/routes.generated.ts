@@ -113,9 +113,10 @@ import * as route107 from "./../app/api/social/people/route";
 import * as route108 from "./../app/api/social/semester/route";
 import * as route109 from "./../app/api/social/timetable/route";
 import * as route110 from "./../app/api/status/route";
-import * as route111 from "./../app/api/transport/route";
-import * as route112 from "./../app/api/vitol-data/route";
-import * as route113 from "./../app/api/whoami/route";
+import * as route111 from "./../app/api/status/vtop/route";
+import * as route112 from "./../app/api/transport/route";
+import * as route113 from "./../app/api/vitol-data/route";
+import * as route114 from "./../app/api/whoami/route";
 
 export function mountRoutes(app: Hono): void {
   mountNextRoute(app, "/api/admin/auth", route0 as unknown as Record<string, unknown>);
@@ -229,7 +230,8 @@ export function mountRoutes(app: Hono): void {
   mountNextRoute(app, "/api/social/semester", route108 as unknown as Record<string, unknown>);
   mountNextRoute(app, "/api/social/timetable", route109 as unknown as Record<string, unknown>);
   mountNextRoute(app, "/api/status", route110 as unknown as Record<string, unknown>);
-  mountNextRoute(app, "/api/transport", route111 as unknown as Record<string, unknown>);
-  mountNextRoute(app, "/api/vitol-data", route112 as unknown as Record<string, unknown>);
-  mountNextRoute(app, "/api/whoami", route113 as unknown as Record<string, unknown>);
+  mountNextRoute(app, "/api/status/vtop", route111 as unknown as Record<string, unknown>);
+  mountNextRoute(app, "/api/transport", route112 as unknown as Record<string, unknown>);
+  mountNextRoute(app, "/api/vitol-data", route113 as unknown as Record<string, unknown>);
+  mountNextRoute(app, "/api/whoami", route114 as unknown as Record<string, unknown>);
 }
